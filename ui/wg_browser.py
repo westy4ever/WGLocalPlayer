@@ -151,12 +151,16 @@ class WGLocalPlayerBrowser(Screen):
         path = self._selectedPath()
         if not path or not os.path.isfile(path):
             return
+        name = os.path.basename(path)
+        if path.lower().endswith(".ts"):
+            msg = ("Delete this recording?\n\n%s\n\nThis removes the recording and all its "
+                   "parts (.meta/.ap/.sc/.cuts/.eit). It cannot be undone." % name)
+        else:
+            msg = "Delete this file?\n\n%s\n\nThis cannot be undone." % name
         from .themed import MessageBox
         self.session.openWithCallback(
             lambda yes: self._doDelete(path) if yes else None,
-            MessageBox,
-            "Delete this file?\n\n%s\n\nThis cannot be undone." % os.path.basename(path),
-            MessageBox.TYPE_YESNO)
+            MessageBox, msg, MessageBox.TYPE_YESNO)
 
     def _doDelete(self, path):
         # a recording is <name>.ts with companions it owns -- remove them too so
