@@ -38,8 +38,7 @@ class WGLocalPlayerBrowser(Screen):
         <widget name="path" position="30,20" size="1140,40" font="Regular;28" foregroundColor="#9BB4D0" transparent="1" />
         <widget name="list" position="30,74" size="1140,604" scrollbarMode="showOnDemand" itemHeight="44" font="Regular;30" />
         <eLabel position="30,690" size="1140,2" backgroundColor="#243244" />
-        <widget name="hint" position="30,704" size="1140,36" font="Regular;24" foregroundColor="#7E93AD" transparent="1" />
-        <widget name="key_red" position="30,712" size="20,20" backgroundColor="#E5484D" />
+        <widget name="hint" position="30,706" size="1140,34" font="Regular;24" foregroundColor="#7E93AD" transparent="1" />
     </screen>
     """)
 
@@ -50,8 +49,7 @@ class WGLocalPlayerBrowser(Screen):
         self["list"] = FileList(start, matchingPattern=_PATTERN,
                                 showDirectories=True, showFiles=True, useServiceRef=False)
         self["path"] = Label(start)
-        self["hint"] = Label("OK  open / play       RED  play whole folder       EXIT  close")
-        self["key_red"] = Label("")
+        self["hint"] = Label("OK open/play     RED play folder     YELLOW delete     EXIT close")
         self["actions"] = ActionMap(
             ["OkCancelActions", "ColorActions", "DirectionActions"],
             {
@@ -59,6 +57,7 @@ class WGLocalPlayerBrowser(Screen):
                 "cancel": self.close,
                 "red": self._playFolder,
                 "green": self._ok,
+                "yellow": self._delete,
                 "up": self._up,
                 "down": self._down,
                 "left": self._left,
@@ -146,3 +145,36 @@ class WGLocalPlayerBrowser(Screen):
         if tracks:
             from .audio_player import AudioPlaylistPlayer
             self.session.open(AudioPlaylistPlayer, tracks, 0, None)
+
+    # --- delete -----------------------------------------------------------
+    def _delete(self):
+        path = self._selectedPath()
+        if not path or not os.path.isfile(path):
+            return
+        from .themed import MessageBox
+        self.session.openWithCallback(
+            lambda yes: self._doDelete(path) if yes else None,
+            MessageBox,
+            "Delete this file?\n\n%s\n\nThis cannot be undone." % os.path.basename(path),
+            MessageBox.TYPE_YESNO)
+
+    def _doDelete(self, path):
+        # a recording is <name>.ts with companions it owns -- remove them too so
+        # no orphans are left behind; a plain media file is just itself
+        targets = [path]
+        if path.lower().endswith(".ts"):
+            for suf in (".meta", ".ap", ".sc", ".cuts", ".eit2"):
+                targets.append(path + suf)
+            targets.append(os.path.splitext(path)[0] + ".eit")
+        for t in targets:
+            try:
+                if os.path.isfile(t):
+                    os.remove(t)
+            except Exception:
+                pass
+        # reload the folder so the row disappears
+        try:
+            self["list"].changeDir(self["list"].getCurrentDirectory())
+            self._refreshPath()
+        except Exception:
+            pass
