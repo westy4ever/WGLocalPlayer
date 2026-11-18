@@ -61,9 +61,26 @@ def main(session, **kwargs):
     session.open(WGLocalPlayerBrowser)
 
 
+def play_movie(session, service=None, **kwargs):
+    """[Phase 2] 'Play with WG Player' in the box's Movie List: the Movie List
+    hands us the selected recording's service reference -- play that file."""
+    _setup_config()
+    try:
+        import os
+        from .wg_play import play_media, _path_from
+        path = _path_from(service)
+        if path and os.path.isfile(path) and play_media(session, path):
+            return
+    except Exception:
+        pass
+    # nothing playable (or an odd selection): fall back to the browser
+    from .ui.wg_browser import WGLocalPlayerBrowser
+    session.open(WGLocalPlayerBrowser)
+
+
 def Plugins(**kwargs):
     _setup_config()
-    return [
+    descs = [
         # Plugins menu
         PluginDescriptor(name="WG Local Player", description=_DESC,
                          where=PluginDescriptor.WHERE_PLUGINMENU,
@@ -72,3 +89,10 @@ def Plugins(**kwargs):
         PluginDescriptor(name="WG Local Player", description=_DESC,
                          where=PluginDescriptor.WHERE_EXTENSIONSMENU, fnc=main),
     ]
+    # Movie List context: "Play with WG Player" on the selected recording.
+    # Guarded -- not every image exposes WHERE_MOVIELIST.
+    if hasattr(PluginDescriptor, "WHERE_MOVIELIST"):
+        descs.append(PluginDescriptor(
+            name="Play with WG Player", description="Play this recording in WG Local Player",
+            where=PluginDescriptor.WHERE_MOVIELIST, fnc=play_movie))
+    return descs

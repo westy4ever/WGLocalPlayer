@@ -33,6 +33,7 @@ if "Plugins.Plugin" not in sys.modules:
     class PluginDescriptor(object):
         WHERE_PLUGINMENU = "pluginmenu"
         WHERE_EXTENSIONSMENU = "extensionsmenu"
+        WHERE_MOVIELIST = "movielist"
 
         def __init__(self, **kw):
             self.__dict__.update(kw)
@@ -135,10 +136,18 @@ def check_plugin():
                 fail("no extensions-menu descriptor (needed for Hotkey): %r" % wheres)
             else:
                 ok("Plugins() -> %d descriptors, incl. extensions-menu (hotkey-assignable)" % len(descs))
+            if "movielist" not in {str(w) for w in wheres}:
+                fail("no Movie List descriptor (Play with WG Player): %r" % wheres)
+            elif "Play with WG Player" not in names:
+                fail("Movie List entry name wrong: %r" % names)
+            else:
+                ok("'Play with WG Player' registered for the Movie List")
         if not callable(getattr(p, "main", None)):
             fail("plugin.main not callable")
+        elif not callable(getattr(p, "play_movie", None)):
+            fail("plugin.play_movie not callable")
         else:
-            ok("main() wired to open the browser")
+            ok("main() and play_movie() wired")
     except Exception as e:
         fail("plugin: %s" % e)
 
@@ -286,6 +295,16 @@ def check_hotkey():
         fail("play_media(audio) did not open AudioPlaylistPlayer: %r" % s2.opened)
     else:
         ok("audio -> AudioPlaylistPlayer")
+
+    # Movie List: play_movie(session, serviceref) plays the recording's file
+    plug = imp("plugin")
+    del calls[:]
+    sys.modules[PKG + ".player"].play_file = lambda s, p: calls.append(p)
+    plug.play_movie(_Sess(), _Ref(vid))
+    if calls != [vid]:
+        fail("play_movie did not play the selected recording: %r" % calls)
+    else:
+        ok("Movie List 'Play with WG Player' plays the selected recording")
 
 
 def check_recordings():

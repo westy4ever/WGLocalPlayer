@@ -44,8 +44,10 @@ all state/cache/log/config are isolated under the plugin's own namespace.
 - **Phase 1.5** (done) — a bound hotkey plays the **currently-selected** recording /
   media file (Movie List, a file browser, or what's playing); otherwise it opens
   the media browser.
-- **Phase 2** — recordings, the safe parts: play as files, resume (`.meta`),
-  EPG title/artwork, a "Play with WG Player" entry in the Movie List.
+- **Phase 2** (in progress) — recordings as first-class:
+  - done: EPG title in the player (from `.ts.meta`), resume from the box's own
+    position (`.ts.cuts`), and a "Play with WG Player" entry in the Movie List.
+  - next: clean EPG titles in the browser list itself.
 - **Phase 3** (optional, higher-risk) — DVB-specific parity: cut editor,
   teletext / DVB subtitles, timeshift.
 
