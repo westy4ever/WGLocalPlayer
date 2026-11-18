@@ -1,0 +1,51 @@
+# WG Local Player
+
+A standalone local media player for OpenATV (Enigma2) — plays local **audio,
+movies and series** with the Nova player engine, independent of WG File Manager
+and WG Media Player.
+
+## Features (Phase 1)
+- **Video**: the full Nova player — subtitles (external SRT + embedded tracks +
+  offset studio), **TMDb** artwork matched from the filename, resume points,
+  watched tracking, and the **"Up next"** auto-advance (poster at ~90%, no
+  countdown, plays the next file at the end).
+- **Series**: a folder of episodes plays in order; next/previous file; auto-next.
+- **Audio**: its own player — ID3 tags, embedded cover art / folder art,
+  playlist, shuffle, resume.
+- **Media browser**: pick a file or folder and play it.
+- **Launch** from the plugin menu, the extensions menu, or bind it to a remote
+  button in **Setup → Hotkey**.
+
+## Self-contained
+Requires neither WG File Manager nor WG Media Player. It keeps its **own**:
+- state — `/etc/enigma2/wglocalplayer.json`, `/etc/enigma2/wglocalplayer_audio.json`
+- poster cache — `/tmp/wglp_posters`
+- log — `/tmp/wglocalplayer.log`
+- config — `config.plugins.wglocalplayer`
+
+A TMDb key (optional) is read from `/etc/enigma2/wglocalplayer_api_keys.conf` or
+the bundled `api_keys.conf`, **or reused** from an installed WG Media Player /
+WG File Manager. Keys are never committed to the repo.
+
+## Install
+Copy the plugin to `/usr/lib/enigma2/python/Plugins/Extensions/WGLocalPlayer/`
+and restart the GUI.
+
+## Tests
+```
+python3 tests/run_checks.py
+```
+Imports every module with Enigma2 faked, checks the player facade, the plugin
+descriptors (incl. the hotkey-assignable extensions entry), core logic, and that
+all state/cache/log/config are isolated under the plugin's own namespace.
+
+## Roadmap
+- **Phase 1** (this) — standalone local player: audio / movies / series, hotkey launch.
+- **Phase 1.5** — hotkey "play the currently-selected recording/file".
+- **Phase 2** — recordings, the safe parts: play as files, resume (`.meta`),
+  EPG title/artwork, a "Play with WG Player" entry in the Movie List.
+- **Phase 3** (optional, higher-risk) — DVB-specific parity: cut editor,
+  teletext / DVB subtitles, timeshift.
+
+Not built: full default-player interception of enigma2 core (fragile across
+OpenATV updates) — integration is via the Hotkey system instead.

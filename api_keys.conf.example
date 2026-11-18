@@ -1,0 +1,9 @@
+# WG Local Player — optional API keys (copy to api_keys.conf, or to
+# /etc/enigma2/wglocalplayer_api_keys.conf on the box). NEVER commit real keys.
+# A TMDb key enables poster/metadata lookup for local files by name.
+# If WG Media Player or WG File Manager is installed, their key is reused and
+# you can leave this empty.
+tmdb_api_key=
+# optional subtitle providers:
+opensubtitles_api_key=
+subdl_api_key=

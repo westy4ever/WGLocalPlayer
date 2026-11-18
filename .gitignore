@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+# runtime caches / state (never source)
+player/nova/cache/
+api_keys.conf
+/tmp/
