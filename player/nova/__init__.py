@@ -52,6 +52,14 @@ def folder_videos(folder):
 
 
 def _title_of(path):
+    # [Phase 2] a recording shows its EPG title, not "20261116 0720 - Mix - ..."
+    try:
+        from .wg_recording import recording_title
+        t = recording_title(path)
+        if t:
+            return t
+    except Exception:
+        pass
     return os.path.splitext(os.path.basename(path or ""))[0]
 
 
@@ -124,6 +132,14 @@ def _start(session, path, playlist, prev_service=None):
         return
     from .plugin_state import _get_saved_position
     pos = _get_saved_position(path)
+    if pos <= 30:
+        # [Phase 2] honour the box's own resume point for a recording never
+        # played in WG Local Player (its .ts.cuts "last played" mark)
+        try:
+            from .wg_recording import recording_resume
+            pos = recording_resume(path) or 0
+        except Exception:
+            pos = 0
     if pos <= 30:
         _open(session, path, playlist, 0, prev_service)
         return

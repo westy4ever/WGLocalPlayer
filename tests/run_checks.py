@@ -288,9 +288,53 @@ def check_hotkey():
         ok("audio -> AudioPlaylistPlayer")
 
 
+def check_recordings():
+    print("\n[7] recordings: EPG title + resume (Phase 2)")
+    import tempfile
+    import struct
+    rec = imp("player.nova.wg_recording")
+    nova = imp("player.nova")
+
+    d = tempfile.mkdtemp()
+    ts = os.path.join(d, "20261116 0720 - Mix - THE EYE.ts")
+    open(ts, "w").close()
+    # .meta: line0 serviceref, line1 EPG title, line2 short desc
+    with open(ts + ".meta", "w", encoding="utf-8") as f:
+        f.write("1:0:0:0:0:0:0:0:0:0:\nThe Eye\nThriller\n\n1763000000\n\n")
+
+    if rec.recording_title(ts) != "The Eye":
+        fail("recording_title: %r" % rec.recording_title(ts))
+    else:
+        ok("recording_title reads the EPG name from .ts.meta")
+    if rec.recording_title(os.path.join(d, "film.mp4")) is not None:
+        fail("recording_title should be None for a non-recording")
+    else:
+        ok("non-.ts has no recording title")
+
+    # the player facade uses the EPG title for its screen title
+    if nova._title_of(ts) != "The Eye":
+        fail("_title_of did not use the EPG title: %r" % nova._title_of(ts))
+    else:
+        ok("_title_of shows the EPG title, not the filename")
+
+    # .cuts with a 'last played' mark (type 3) at 120 s -> resume 120
+    with open(ts + ".cuts", "wb") as f:
+        f.write(struct.pack(">QI", 5 * 90000, 1))        # an out-mark, ignored
+        f.write(struct.pack(">QI", 120 * 90000, 3))      # last-played at 120 s
+    if rec.recording_resume(ts) != 120:
+        fail("recording_resume: %r (want 120)" % rec.recording_resume(ts))
+    else:
+        ok("recording_resume reads the box's last-played mark from .ts.cuts")
+    ts2 = os.path.join(d, "no cuts.ts"); open(ts2, "w").close()
+    if rec.recording_resume(ts2) != 0:
+        fail("recording_resume should be 0 with no .cuts")
+    else:
+        ok("no .cuts -> resume 0")
+
+
 def main():
     for fn in (check_imports, check_facade, check_plugin, check_logic,
-               check_isolation, check_hotkey):
+               check_isolation, check_hotkey, check_recordings):
         try:
             fn()
         except Exception as e:
