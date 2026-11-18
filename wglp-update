@@ -1,0 +1,33 @@
+#!/bin/sh
+# WG Local Player updater: downloads the latest installer (install_wglp.sh) and runs it.
+#   wglp-update               update and restart Enigma2
+#   wglp-update --no-restart  update only
+#   wglp-update --check       which version is installed / the latest
+# The repository is private: GitHub hands the file to the token in
+# /etc/wgplayer_github_token (the one WG Media Player uses).
+REPO="westy4ever/WGLocalPlayer"
+T=""
+for F in /etc/wgplayer_github_token /etc/novaplay_github_token; do
+    [ -z "$T" ] && [ -s "$F" ] && T=$(tr -d ' \r\n' < "$F")
+done
+if [ -z "$T" ]; then
+    echo "[WGLocalPlayer] ERROR: no GitHub token on the box (/etc/wgplayer_github_token)"
+    exit 1
+fi
+OUT=/tmp/install_wglp.sh
+rm -f "$OUT"
+U="https://api.github.com/repos/$REPO/contents/install_wglp.sh?ref=main"
+i=1
+while [ "$i" -le 3 ]; do
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL --max-time 120 -H "Authorization: Bearer $T" -H "Accept: application/vnd.github.raw" -o "$OUT" "$U" 2>/dev/null && break
+    else
+        wget -q -T 120 --header="Authorization: Bearer $T" --header="Accept: application/vnd.github.raw" -O "$OUT" "$U" && break
+    fi
+    i=$((i + 1)); [ "$i" -le 3 ] && sleep 3
+done
+if [ ! -s "$OUT" ] || ! head -n 1 "$OUT" | grep -q '^#!/bin/sh'; then
+    echo "[WGLocalPlayer] ERROR: could not download the installer -- check the internet and the token (it must be allowed to read WGLocalPlayer)"
+    exit 1
+fi
+exec sh "$OUT" "$@"
