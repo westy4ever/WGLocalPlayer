@@ -47,6 +47,16 @@ except Exception:
 
 def main(session, **kwargs):
     _setup_config()
+    # [Phase 1.5] when bound to a hotkey and pressed over a selected recording /
+    # media file (Movie List, a file browser, or what's playing), play THAT;
+    # otherwise open the media browser.
+    try:
+        from .wg_play import selected_media_path, play_media
+        path = selected_media_path(session)
+        if path and play_media(session, path):
+            return
+    except Exception:
+        pass
     from .ui.wg_browser import WGLocalPlayerBrowser
     session.open(WGLocalPlayerBrowser)
 

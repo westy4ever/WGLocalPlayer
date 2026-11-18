@@ -121,22 +121,8 @@ class WGLocalPlayerBrowser(Screen):
             self._play(path)
 
     def _play(self, path):
-        ext = os.path.splitext(path)[1].lower()
-        if ext in VIDEO_EXTENSIONS:
-            from ..player import play_file
-            play_file(self.session, path)
-        elif ext in AUDIO_EXTENSIONS:
-            folder = os.path.dirname(path)
-            try:
-                tracks = sorted(
-                    os.path.join(folder, n) for n in os.listdir(folder)
-                    if os.path.splitext(n)[1].lower() in AUDIO_EXTENSIONS and not n.startswith("."))
-            except Exception:
-                tracks = [path]
-            if path not in tracks:
-                tracks = [path]
-            from .audio_player import AudioPlaylistPlayer
-            self.session.open(AudioPlaylistPlayer, tracks, tracks.index(path), None)
+        from ..wg_play import play_media
+        play_media(self.session, path)
 
     def _playFolder(self):
         try:

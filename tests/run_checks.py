@@ -191,8 +191,106 @@ def check_isolation():
         ok("log file -> /tmp/wglocalplayer.log")
 
 
+def check_hotkey():
+    print("\n[6] hotkey: play the selected file")
+    import tempfile
+    wp = imp("wg_play")
+
+    class _Ref(object):
+        def __init__(self, p):
+            self._p = p
+
+        def getPath(self):
+            return self._p
+
+    class _Nav(object):
+        def __init__(self, ref=None):
+            self._ref = ref
+
+        def getCurrentlyPlayingServiceReference(self):
+            return self._ref
+
+    class _Dlg(object):
+        def __init__(self, sel):
+            self._sel = sel
+
+        def getCurrent(self):
+            return self._sel
+
+    class _Sess(object):
+        def __init__(self, dlg=None, playing=None):
+            self.current_dialog = dlg
+            self.nav = _Nav(playing)
+            self.opened = []
+
+        def open(self, screen, *a, **k):
+            self.opened.append((screen, a, k))
+            return screen
+
+    d = tempfile.mkdtemp()
+    vid = os.path.join(d, "Episode 1.mkv"); open(vid, "w").close()
+    aud = os.path.join(d, "Song.mp3"); open(aud, "w").close()
+    txt = os.path.join(d, "notes.txt"); open(txt, "w").close()
+
+    # _path_from: string / ref / tuple / junk
+    if wp._path_from(_Ref(vid)) != vid:
+        fail("_path_from(serviceref) failed")
+    elif wp._path_from((("x", _Ref(vid)),)) != vid:
+        fail("_path_from(nested tuple) failed")
+    elif wp._path_from(vid) != vid or wp._path_from(None) is not None:
+        fail("_path_from(string/None) failed")
+    else:
+        ok("_path_from reads servicerefs, strings and tuples")
+
+    # selected from a Movie-List-style getCurrent()
+    if wp.selected_media_path(_Sess(dlg=_Dlg(_Ref(vid)))) != vid:
+        fail("selected_media_path: Movie-List selection not found")
+    else:
+        ok("picks up the selected recording/file (getCurrent)")
+
+    # a non-media selection, nothing playing -> None (caller opens the browser)
+    if wp.selected_media_path(_Sess(dlg=_Dlg(_Ref(txt)))) is not None:
+        fail("selected_media_path: should ignore a non-media selection")
+    else:
+        ok("ignores a non-media selection")
+
+    # nothing selected but a recording is playing -> that file
+    if wp.selected_media_path(_Sess(dlg=None, playing=_Ref(aud))) != aud:
+        fail("selected_media_path: playing file not used")
+    else:
+        ok("falls back to the playing file")
+
+    # live TV (service with no path) -> None
+    if wp.selected_media_path(_Sess(dlg=None, playing=_Ref(""))) is not None:
+        fail("selected_media_path: live TV (no path) should be ignored")
+    else:
+        ok("ignores live TV (no file path)")
+
+    # play_media routing: non-media -> False; video -> play_file; audio -> AudioPlaylistPlayer
+    if wp.play_media(_Sess(), txt) is not False:
+        fail("play_media should refuse a non-media file")
+    else:
+        ok("play_media refuses a non-media file")
+
+    calls = []
+    sys.modules[PKG + ".player"].play_file = lambda s, p: calls.append(p)
+    s1 = _Sess()
+    if not wp.play_media(s1, vid) or calls != [vid]:
+        fail("play_media(video) did not route to play_file: %r" % calls)
+    else:
+        ok("video -> Nova player (play_file)")
+
+    ap_mod = imp("ui.audio_player")
+    s2 = _Sess()
+    if not wp.play_media(s2, aud) or not s2.opened or s2.opened[0][0] is not ap_mod.AudioPlaylistPlayer:
+        fail("play_media(audio) did not open AudioPlaylistPlayer: %r" % s2.opened)
+    else:
+        ok("audio -> AudioPlaylistPlayer")
+
+
 def main():
-    for fn in (check_imports, check_facade, check_plugin, check_logic, check_isolation):
+    for fn in (check_imports, check_facade, check_plugin, check_logic,
+               check_isolation, check_hotkey):
         try:
             fn()
         except Exception as e:

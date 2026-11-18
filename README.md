@@ -40,8 +40,10 @@ descriptors (incl. the hotkey-assignable extensions entry), core logic, and that
 all state/cache/log/config are isolated under the plugin's own namespace.
 
 ## Roadmap
-- **Phase 1** (this) — standalone local player: audio / movies / series, hotkey launch.
-- **Phase 1.5** — hotkey "play the currently-selected recording/file".
+- **Phase 1** (done) — standalone local player: audio / movies / series, hotkey launch.
+- **Phase 1.5** (done) — a bound hotkey plays the **currently-selected** recording /
+  media file (Movie List, a file browser, or what's playing); otherwise it opens
+  the media browser.
 - **Phase 2** — recordings, the safe parts: play as files, resume (`.meta`),
   EPG title/artwork, a "Play with WG Player" entry in the Movie List.
 - **Phase 3** (optional, higher-risk) — DVB-specific parity: cut editor,
