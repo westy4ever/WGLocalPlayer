@@ -59,7 +59,7 @@ class WGLocalPlayerBrowser(Screen):
             <widget name="status" position="930,18" size="240,38" font="Regular;26" halign="right" foregroundColor="#F2C230" transparent="1" />
             <widget name="list" position="30,70" size="1140,606" scrollbarMode="showOnDemand" itemHeight="46" font="Regular;30" />
             <eLabel position="30,688" size="1140,2" backgroundColor="#243244" />
-            <widget name="hint" position="30,702" size="1140,40" font="Regular;22" foregroundColor="#7E93AD" transparent="1" />
+            <widget name="hint" position="30,700" size="1140,44" font="Regular;20" foregroundColor="#7E93AD" transparent="1" />
         </screen>
         """)
         Screen.__init__(self, session)
@@ -70,7 +70,9 @@ class WGLocalPlayerBrowser(Screen):
         self["list"] = MenuList([])
         self["path"] = Label(self._dir)
         self["status"] = Label("")
-        self["hint"] = Label("OK open/play   GREEN play selected   YELLOW select   BLUE delete   RED folder   MENU settings")
+        self["hint"] = Label(
+            "OK play/open   ·   YELLOW multi-select (hold = all)   ·   "
+            "GREEN play selected   ·   BLUE delete   ·   RED folder   ·   MENU settings")
         self["actions"] = ActionMap(
             ["OkCancelActions", "ColorActions", "DirectionActions", "MenuActions"],
             {

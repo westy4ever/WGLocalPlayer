@@ -368,6 +368,17 @@ def check_recordings():
     else:
         ok("no .cuts -> resume 0")
 
+    # the poster lookup searches TMDb by the EPG title, not the dated filename
+    import json as _json
+    from urllib.parse import unquote as _unq
+    ic = imp("player.nova.plugin_imagecache")
+    addr = ic.tmdb_address(ts)                       # ts is "20261116 0720 - Mix - THE EYE.ts"
+    title = _json.loads(_unq(addr[len("tmdb:"):]))[0] if addr.startswith("tmdb:") else addr
+    if title != "The Eye":
+        fail("recording poster query used the filename, not the EPG title: %r" % title)
+    else:
+        ok("recording poster searches TMDb by EPG title")
+
 
 def check_posters():
     print("\n[8] poster query (TMDb match from the file name)")

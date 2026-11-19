@@ -69,7 +69,17 @@ def poster_query(filename):
 
 
 def tmdb_address(filename):
-    t, y, k = poster_query(filename)
+    # [2026-11-19] a recording is named by date + channel ("20261116 1627 - Mix -
+    # SE7EN"); search TMDb by its EPG title ("SE7EN") instead, so it matches.
+    name = filename
+    try:
+        from .wg_recording import recording_title
+        rt = recording_title(filename)
+        if rt:
+            name = rt
+    except Exception:
+        pass
+    t, y, k = poster_query(name)
     return "tmdb:" + quote(json.dumps([t, y, k])) if t else ""
 
 
