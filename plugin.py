@@ -34,6 +34,8 @@ def _setup_config():
         ("blue", "Blue"), ("gold", "Gold"), ("green", "Green"), ("red", "Red")])
     wlp.start_dir = ConfigText(default="/media/", fixed_size=False)
     wlp.next_episode_prompt = ConfigYesNo(default=True)
+    wlp.browse_sort = ConfigSelection(default="name", choices=[
+        ("name", "Name"), ("date", "Date (newest first)"), ("size", "Size (largest first)")])
     return wlp
 
 

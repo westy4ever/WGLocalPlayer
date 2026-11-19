@@ -471,10 +471,63 @@ def check_browser():
         ok("a plain file deletes on its own")
 
 
+def check_library():
+    print("\n[11] library: watched marks + continue-watching + sort")
+    import tempfile
+    ps = imp("player.nova.plugin_state")
+    br = imp("ui.wg_browser")
+    ps._STATE_FILE = os.path.join(tempfile.mkdtemp(), "state.json")
+
+    d = tempfile.mkdtemp()
+    a = os.path.join(d, "A.mkv"); open(a, "w").close()
+    b = os.path.join(d, "B.mkv"); open(b, "w").close()
+    c = os.path.join(d, "C.mkv"); open(c, "w").close()
+    # A: 45% watched, B: finished, C: untouched
+    ps._save_total_duration(a, 1000)
+    ps._save_position(a, 450)
+    ps._save_total_duration(b, 1000)
+    ps._save_position(b, 0, force=True)             # played to the end -> done
+    # watched tags
+    if br._watch_tag(a) != "45%":
+        fail("watch tag for in-progress: %r" % br._watch_tag(a))
+    elif br._watch_tag(b) != u"✓":
+        fail("watch tag for finished: %r" % br._watch_tag(b))
+    elif br._watch_tag(c) != "":
+        fail("watch tag for untouched should be empty: %r" % br._watch_tag(c))
+    else:
+        ok("rows show % watched, ✓ finished, nothing for untouched")
+    # continue-watching lists A (in progress) but not B (done) or C (untouched)
+    urls = [r[0] for r in ps.in_progress()]
+    if a not in urls or b in urls or c in urls:
+        fail("continue-watching wrong: %r" % urls)
+    else:
+        ok("continue-watching lists half-finished items only")
+
+    # sort: date (newest first) vs name
+    import time as _t
+    os.utime(a, (1, 100)); os.utime(b, (1, 300)); os.utime(c, (1, 200))
+
+    class _FakeList(object):
+        def getSelectionIndex(self):
+            return 0
+    brw = br.WGLocalPlayerBrowser.__new__(br.WGLocalPlayerBrowser)
+    try:
+        import importlib
+        cfg = sys.modules["Components.config"].config
+        cfg.plugins.wglocalplayer.browse_sort = type("N", (), {"value": "date"})()
+    except Exception:
+        pass
+    got = brw._sorted_files(d, ["A.mkv", "B.mkv", "C.mkv"])
+    if got != ["B.mkv", "C.mkv", "A.mkv"]:
+        fail("date sort (newest first) wrong: %r" % got)
+    else:
+        ok("sort by date puts newest first")
+
+
 def main():
     for fn in (check_imports, check_facade, check_plugin, check_logic,
                check_isolation, check_hotkey, check_recordings, check_posters,
-               check_settings, check_browser):
+               check_settings, check_browser, check_library):
         try:
             fn()
         except Exception as e:

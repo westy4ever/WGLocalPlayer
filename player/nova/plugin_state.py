@@ -172,6 +172,22 @@ def position_info(url):
     return int(p.get("pos") or 0), int(p.get("total") or 0)
 
 
+def in_progress(limit=40):
+    """[2026-11-19] half-watched items (started, not finished), newest first,
+    for a 'Continue watching' row. Returns [(url, pos, total, ts), ...]."""
+    pos_map = (_load_state().get("positions") or {})
+    rows = []
+    for url, p in (pos_map.items() if isinstance(pos_map, dict) else []):
+        if not url or p.get("done"):
+            continue
+        pos = int(p.get("pos") or 0)
+        if pos <= 30:
+            continue
+        rows.append((url, pos, int(p.get("total") or 0), int(p.get("ts") or 0)))
+    rows.sort(key=lambda r: r[3], reverse=True)
+    return rows[:limit]
+
+
 def watched_text(url):
     """[2026-11-11] the details line: "✓ Watched", "▶ 42% watched" or "" """
     p = (_load_state().get("positions") or {}).get(url or "") or {}

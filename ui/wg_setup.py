@@ -75,6 +75,7 @@ class WGLocalPlayerSetup(Screen, ConfigListScreen):
             getConfigListEntry("Subtitle languages (e.g. ar,en)", self.c_subs),
             getConfigListEntry("TMDb API key (blank = reuse WG Media Player's)", self.c_tmdb),
             getConfigListEntry("Browser start folder", wlp.start_dir),
+            getConfigListEntry("Browser sort order", wlp.browse_sort),
         ]
         ConfigListScreen.__init__(self, entries, session=session)
         self["key_red"] = StaticText("Cancel")

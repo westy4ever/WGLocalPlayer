@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
 """WG Local Player -- a selectable media browser.
 
-Lists folders and media files (recordings show their EPG title, not the raw
-file name). YELLOW toggles a multi-selection like WG File Manager; GREEN plays
-the selection as a playlist; BLUE deletes it (recordings lose their companion
-parts too). OK opens a folder or plays one file; RED plays the whole folder;
-MENU opens Settings.
+Lists folders and media files (recordings show their EPG title). Each file
+shows a watched mark (✓ / %). A "Continue watching" row at the top collects
+half-finished items. YELLOW multi-selects like WG File Manager; GREEN plays the
+selection as a playlist; BLUE deletes it; OK opens a folder / plays one file;
+RED plays the whole folder; MENU opens Settings; 0 cycles the sort order.
 """
 import os
 
 from Screens.Screen import Screen
-from Components.ActionMap import ActionMap
+from Components.ActionMap import ActionMap, NumberActionMap
 from Components.Label import Label
 from Components.MenuList import MenuList
 from Components.config import config
@@ -37,6 +37,13 @@ def _start_dir():
     return "/"
 
 
+def _sort_mode():
+    try:
+        return config.plugins.wglocalplayer.browse_sort.value
+    except Exception:
+        return "name"
+
+
 def _clean_label(path):
     try:
         from ..player.nova.wg_recording import recording_title
@@ -48,8 +55,24 @@ def _clean_label(path):
     return os.path.splitext(os.path.basename(path))[0]
 
 
+def _watch_tag(path):
+    """short watched mark for a row: "✓", "42%", "▶" or """ ""
+    try:
+        from ..player.nova.plugin_state import watched_text, position_info
+        if watched_text(path).startswith(u"✓"):
+            return u"✓"
+        pos, total = position_info(path)
+        if pos > 30 and total > 60:
+            return u"%d%%" % min(99, pos * 100 // total)
+        if pos > 30:
+            return u"▶"
+    except Exception:
+        pass
+    return u""
+
+
 class WGLocalPlayerBrowser(Screen):
-    skin = None   # set in __init__ (scaled)
+    skin = None
 
     def __init__(self, session):
         from ..player.nova.plugin_gridlist import scale_skin_xml
@@ -65,66 +88,101 @@ class WGLocalPlayerBrowser(Screen):
         Screen.__init__(self, session)
         self.setTitle("WG Local Player")
         self._dir = _start_dir()
+        self._prev_dir = self._dir
+        self._mode = "dir"          # "dir" or "continue"
         self._entries = []
         self._selected = set()
         self["list"] = MenuList([])
         self["path"] = Label(self._dir)
         self["status"] = Label("")
         self["hint"] = Label(
-            "OK play/open   ·   YELLOW multi-select (hold = all)   ·   "
-            "GREEN play selected   ·   BLUE delete   ·   RED folder   ·   MENU settings")
+            "OK play/open   ·   YELLOW multi-select (hold = all)   ·   GREEN play selected   ·   "
+            "BLUE delete   ·   RED folder   ·   0 sort   ·   MENU settings")
         self["actions"] = ActionMap(
             ["OkCancelActions", "ColorActions", "DirectionActions", "MenuActions"],
             {
-                "ok": self._ok,
-                "cancel": self.close,
-                "red": self._playFolder,
-                "green": self._playSelected,
-                "yellow": self._toggle,
-                "yellowlong": self._selectAllOrClear,
-                "blue": self._delete,
-                "menu": self._settings,
-                "up": self._up,
-                "down": self._down,
-                "left": self._pageUp,
-                "right": self._pageDown,
+                "ok": self._ok, "cancel": self._back,
+                "red": self._playFolder, "green": self._playSelected,
+                "yellow": self._toggle, "yellowlong": self._selectAllOrClear,
+                "blue": self._delete, "menu": self._settings,
+                "up": self._up, "down": self._down,
+                "left": self._pageUp, "right": self._pageDown,
             }, -1)
+        self["numberactions"] = NumberActionMap(
+            ["NumberActions"], {"0": self._cycleSort}, -1)
         self.onLayoutFinish.append(self._first)
 
     def _first(self):
         self._load(self._dir)
 
-    # --- directory model --------------------------------------------------
+    # --- model ------------------------------------------------------------
+    def _sorted_files(self, d, names):
+        mode = _sort_mode()
+
+        def _k(n):
+            p = os.path.join(d, n)
+            try:
+                if mode == "date":
+                    return -os.path.getmtime(p)
+                if mode == "size":
+                    return -os.path.getsize(p)
+            except Exception:
+                return 0.0
+            return 0.0
+        if mode in ("date", "size"):
+            return sorted(names, key=_k)
+        return sorted(names, key=lambda n: n.lower())
+
     def _scan(self, d):
         entries = []
         parent = os.path.dirname(d.rstrip("/"))
         if d not in ("/", "") and parent and os.path.isdir(parent):
             entries.append({"type": "parent", "path": parent + "/"})
         try:
-            names = sorted(os.listdir(d), key=lambda n: n.lower())
+            from ..player.nova.plugin_state import in_progress
+            if in_progress(1):
+                entries.append({"type": "continue"})
+        except Exception:
+            pass
+        try:
+            names = [n for n in os.listdir(d) if not n.startswith(".")]
         except Exception:
             names = []
-        for n in names:
-            if n.startswith("."):
-                continue
+        dirs = sorted([n for n in names if os.path.isdir(os.path.join(d, n))],
+                      key=lambda n: n.lower())
+        files = self._sorted_files(d, [n for n in names
+                                       if os.path.isfile(os.path.join(d, n)) and _is_media(n)])
+        for n in dirs:
+            entries.append({"type": "dir", "path": os.path.join(d, n) + "/", "label": n})
+        for n in files:
             p = os.path.join(d, n)
-            if os.path.isdir(p):
-                entries.append({"type": "dir", "path": p + "/", "label": n})
-        for n in names:
-            if n.startswith("."):
-                continue
-            p = os.path.join(d, n)
-            if os.path.isfile(p) and _is_media(n):
-                entries.append({"type": "file", "path": p, "label": _clean_label(p)})
+            entries.append({"type": "file", "path": p, "label": _clean_label(p)})
+        return entries
+
+    def _scan_continue(self):
+        from ..player.nova.plugin_state import in_progress
+        entries = [{"type": "back"}]
+        for url, _pos, _total, _ts in in_progress():
+            if os.path.isfile(url):
+                entries.append({"type": "file", "path": url, "label": _clean_label(url)})
         return entries
 
     def _row(self, e):
-        if e["type"] == "parent":
+        t = e["type"]
+        if t == "parent":
             return "[..]  Parent folder"
-        if e["type"] == "dir":
+        if t == "back":
+            return "[..]  Back"
+        if t == "continue":
+            return u"▶  Continue watching"
+        if t == "dir":
             return "[>]   " + e["label"]
         mark = "[x] " if e["path"] in self._selected else "[ ] "
-        return mark + e["label"]
+        row = mark + e["label"]
+        tag = _watch_tag(e["path"])
+        if tag:
+            row += u"    · " + tag
+        return row
 
     def _rebuild(self, index=None):
         if index is None:
@@ -136,15 +194,22 @@ class WGLocalPlayerBrowser(Screen):
         self["status"].setText(("%d selected" % n) if n else "")
 
     def _load(self, d, index=0):
+        self._mode = "dir"
         self._dir = d
         self._entries = self._scan(d)
         self._rebuild(index)
-        self["path"].setText(d)
+        self["path"].setText(d + ("    [sort: %s]" % _sort_mode() if _sort_mode() != "name" else ""))
         try:
             config.plugins.wglocalplayer.start_dir.value = d
             config.plugins.wglocalplayer.start_dir.save()
         except Exception:
             pass
+
+    def _load_continue(self):
+        self._mode = "continue"
+        self._entries = self._scan_continue()
+        self._rebuild(0)
+        self["path"].setText("Continue watching")
 
     def _cur(self):
         i = self["list"].getSelectionIndex()
@@ -165,12 +230,36 @@ class WGLocalPlayerBrowser(Screen):
     def _pageDown(self):
         self["list"].pageDown()
 
+    def _back(self):
+        if self._mode == "continue":
+            self._load(self._prev_dir)
+        else:
+            self.close()
+
+    def _cycleSort(self):
+        order = ["name", "date", "size"]
+        try:
+            cur = config.plugins.wglocalplayer.browse_sort.value
+            nxt = order[(order.index(cur) + 1) % len(order)]
+            config.plugins.wglocalplayer.browse_sort.value = nxt
+            config.plugins.wglocalplayer.browse_sort.save()
+        except Exception:
+            nxt = "name"
+        if self._mode == "dir":
+            self._load(self._dir, index=self["list"].getSelectionIndex() or 0)
+
     # --- actions ----------------------------------------------------------
     def _ok(self):
         e = self._cur()
         if not e:
             return
-        if e["type"] in ("parent", "dir"):
+        t = e["type"]
+        if t == "continue":
+            self._prev_dir = self._dir
+            self._load_continue()
+        elif t == "back":
+            self._load(self._prev_dir)
+        elif t in ("parent", "dir"):
             self._load(e["path"])
         else:
             from ..wg_play import play_media
@@ -189,7 +278,7 @@ class WGLocalPlayerBrowser(Screen):
         else:
             self._selected.add(e["path"])
         self._rebuild()
-        self["list"].down()            # advance, so you can tick a run quickly
+        self["list"].down()
 
     def _selectAllOrClear(self):
         files = [e["path"] for e in self._entries if e["type"] == "file"]
@@ -217,7 +306,7 @@ class WGLocalPlayerBrowser(Screen):
             self.session.open(AudioPlaylistPlayer, auds, 0, None)
 
     def _playFolder(self):
-        if not self._dir:
+        if self._mode != "dir" or not self._dir:
             return
         try:
             names = [n for n in os.listdir(self._dir) if not n.startswith(".")]
@@ -256,7 +345,11 @@ class WGLocalPlayerBrowser(Screen):
         for p in paths:
             delete_with_companions(p)
         self._selected.difference_update(paths)
-        self._load(self._dir, index=self["list"].getSelectionIndex() or 0)
+        idx = self["list"].getSelectionIndex() or 0
+        if self._mode == "continue":
+            self._load_continue()
+        else:
+            self._load(self._dir, index=idx)
 
     def _settings(self):
         from .wg_setup import WGLocalPlayerSetup
