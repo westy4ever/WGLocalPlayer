@@ -351,9 +351,34 @@ def check_recordings():
         ok("no .cuts -> resume 0")
 
 
+def check_posters():
+    print("\n[8] poster query (TMDb match from the file name)")
+    ic = imp("player.nova.plugin_imagecache")
+    cases = [
+        # Arabic-site rip: the Arabic decorator must be stripped so TMDb matches
+        (u"مشاهدة فيلم Other Mommy 2026 مترجم.mp4",
+         ("Other Mommy", "2026", "movie")),
+        ("The Matrix 1999 1080p BluRay.mkv", ("The Matrix", "1999", "movie")),
+        # Arabic series: episode number dropped, kind tv
+        (u"مسلسل Agatha All Along الحلقة 1.mp4",
+         ("Agatha All Along", "", "tv")),
+        # a purely Arabic title is NOT stripped (the Arabic is the title)
+        (u"الفيل الأزرق 2014.mkv",
+         (u"الفيل الأزرق", "2014", "movie")),
+        ("Breaking Bad S03E07.mkv", ("Breaking Bad", "", "tv")),
+        ("Rocky 4 1985.mkv", ("Rocky 4", "1985", "movie")),   # movie number kept
+    ]
+    for fn, exp in cases:
+        t, y, k = ic.poster_query(fn)
+        if (t.strip(), y, k) != exp:
+            fail("poster_query(%r) -> %r, want %r" % (fn[:30], (t.strip(), y, k), exp))
+    if not any("poster_query" in f for f in FAILS):
+        ok("Arabic decorators stripped, pure-Arabic kept, movie numbers kept")
+
+
 def main():
     for fn in (check_imports, check_facade, check_plugin, check_logic,
-               check_isolation, check_hotkey, check_recordings):
+               check_isolation, check_hotkey, check_recordings, check_posters):
         try:
             fn()
         except Exception as e:

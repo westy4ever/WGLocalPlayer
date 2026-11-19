@@ -47,12 +47,22 @@ def poster_query(filename):
     if m:
         kind = "tv"
         name = name[:m.start()]
+    elif re.search(u"الحلقة|حلقة|مسلسل", name):
+        kind = "tv"                             # الحلقة / حلقة / مسلسل -> a series
     year = ""
     ys = list(re.finditer(r"\(?\b(19[3-9]\d|20[0-4]\d)\b\)?", name))
     if ys and ys[-1].start() > 0:                       # a year AFTER the title
         year = ys[-1].group(1)
         name = name[:ys[-1].start()]
     name = _JUNK.sub("", name)
+    # [2026-11-19] Arabic-site rips are named "مشاهدة فيلم Other Mommy 2026 مترجم - ايجي ديد":
+    # when a Latin title is present the Arabic is decorator text (watch film / subtitled /
+    # the site name), so drop it and TMDb matches "Other Mommy". A purely Arabic title (no
+    # Latin) is left alone -- there the Arabic IS the title.
+    if re.search(r"[A-Za-z]{2}", name):
+        name = re.sub(u"[؀-ۿݐ-ݿࢠ-ࣿ]+", " ", name)
+        if kind == "tv":                        # drop the episode number the Arabic left behind
+            name = re.sub(r"\s+\d+\s*$", "", name)
     name = re.sub(r"[-(]+\s*$", "", name)
     name = re.sub(r"\s+", " ", name).strip(" -")
     return name, year, kind
