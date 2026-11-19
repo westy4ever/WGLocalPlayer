@@ -524,6 +524,75 @@ def check_library():
         ok("sort by date puts newest first")
 
 
+def check_actions():
+    print("\n[13] actions menu: watched toggle, filter, play-unwatched, info")
+    import tempfile
+    ps = imp("player.nova.plugin_state")
+    br = imp("ui.wg_browser")
+    themed = imp("ui.themed")
+    ps._STATE_FILE = os.path.join(tempfile.mkdtemp(), "state.json")
+    ps._cache["state"] = None
+
+    d = tempfile.mkdtemp()
+    a = os.path.join(d, "A.mkv"); open(a, "w").close()
+    b = os.path.join(d, "B.mkv"); open(b, "w").close()
+
+    # manual watched toggle
+    ps.mark_watched(a)
+    if not ps.is_watched(a) or ps.watched_text(a) != u"✓ Watched":
+        fail("mark_watched did not set the ✓: %r" % ps.watched_text(a))
+    else:
+        ok("mark_watched sets ✓ and clears resume")
+    ps.mark_unwatched(a)
+    if ps.is_watched(a) or ps.watched_text(a) != u"":
+        fail("mark_unwatched did not clear: %r" % ps.watched_text(a))
+    else:
+        ok("mark_unwatched clears the mark and resume")
+
+    # play-all-unwatched collects only not-watched videos
+    class _Rec(object):
+        def __init__(self): self.opened = None
+        def open(self, screen, *a, **kw): self.opened = (screen, a, kw)
+        def openWithCallback(self, cb, screen, *a, **kw):
+            self.opened = (screen, a, kw); self._cb = cb
+    captured = {}
+    _pl = imp("player")
+
+    def _fake_playlist(session, vids):
+        captured["vids"] = list(vids)
+    _pl.play_playlist = _fake_playlist
+
+    brw = br.WGLocalPlayerBrowser.__new__(br.WGLocalPlayerBrowser)
+    brw.session = _Rec()
+    brw._entries = [{"type": "file", "path": a}, {"type": "file", "path": b}]
+    ps.mark_watched(b)                     # b done, a unwatched
+    brw._playUnwatched()
+    if captured.get("vids") != [a]:
+        fail("play-unwatched should skip watched files: %r" % captured.get("vids"))
+    else:
+        ok("play-all-unwatched skips watched items")
+
+    # filter narrows the scan
+    brw._filter = "zzz"
+    es = brw._scan(d)
+    if any(e.get("type") == "file" for e in es):
+        fail("filter 'zzz' should hide all files: %r" % es)
+    else:
+        ok("name filter hides non-matching files")
+
+    # the MENU action list adapts to a watched vs unwatched file
+    brw._cur = lambda: {"type": "file", "path": a}
+    brw.session = _Rec()
+    br_choice = themed.ChoiceBox
+    brw._actionsMenu()
+    op = brw.session.opened
+    labels = [t for t, _v in op[2].get("list", [])] if op and op[0] is br_choice else []
+    if "Mark as watched" not in labels or "File info" not in labels:
+        fail("actions menu missing entries for an unwatched file: %r" % labels)
+    else:
+        ok("MENU offers watched/info/subs for a file")
+
+
 def check_subtitles():
     print("\n[12] subtitles: fetch online subs for a local video")
     import tempfile
@@ -588,7 +657,8 @@ def check_subtitles():
 def main():
     for fn in (check_imports, check_facade, check_plugin, check_logic,
                check_isolation, check_hotkey, check_recordings, check_posters,
-               check_settings, check_browser, check_library, check_subtitles):
+               check_settings, check_browser, check_library, check_subtitles,
+               check_actions):
         try:
             fn()
         except Exception as e:

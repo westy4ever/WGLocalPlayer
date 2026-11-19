@@ -188,6 +188,36 @@ def in_progress(limit=40):
     return rows[:limit]
 
 
+def mark_watched(url):
+    """[2026-11-19] mark an item fully watched by hand (sets the ✓, clears resume)."""
+    if not url:
+        return
+    with _STATE_LOCK:
+        st = _load_state()
+        p = st.setdefault("positions", {}).setdefault(url, {})
+        p["pos"] = 0
+        p["done"] = True
+        p["ts"] = int(time.time())
+        _save_state(st)
+
+
+def mark_unwatched(url):
+    """[2026-11-19] clear the watched mark and any saved resume position."""
+    if not url:
+        return
+    with _STATE_LOCK:
+        st = _load_state()
+        pos = st.get("positions") or {}
+        if url in pos:
+            pos.pop(url, None)
+            _save_state(st)
+
+
+def is_watched(url):
+    p = (_load_state().get("positions") or {}).get(url or "") or {}
+    return bool(p.get("done"))
+
+
 def watched_text(url):
     """[2026-11-11] the details line: "✓ Watched", "▶ 42% watched" or "" """
     p = (_load_state().get("positions") or {}).get(url or "") or {}

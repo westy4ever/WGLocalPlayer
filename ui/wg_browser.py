@@ -92,12 +92,13 @@ class WGLocalPlayerBrowser(Screen):
         self._mode = "dir"          # "dir" or "continue"
         self._entries = []
         self._selected = set()
+        self._filter = ""           # live name filter (MENU > Search)
         self["list"] = MenuList([])
         self["path"] = Label(self._dir)
         self["status"] = Label("")
         self["hint"] = Label(
             "OK play/open   ·   YELLOW multi-select (hold = all)   ·   GREEN play selected   ·   "
-            "BLUE delete   ·   RED folder   ·   0 sort   ·   SUBTITLE/2 get subs   ·   MENU settings")
+            "BLUE delete   ·   RED folder   ·   0 sort   ·   SUBTITLE/2 get subs   ·   MENU more…")
         self["actions"] = ActionMap(
             ["OkCancelActions", "ColorActions", "DirectionActions", "MenuActions",
              "InfobarSubtitleSelectionActions"],
@@ -105,7 +106,7 @@ class WGLocalPlayerBrowser(Screen):
                 "ok": self._ok, "cancel": self._back,
                 "red": self._playFolder, "green": self._playSelected,
                 "yellow": self._toggle, "yellowlong": self._selectAllOrClear,
-                "blue": self._delete, "menu": self._settings,
+                "blue": self._delete, "menu": self._actionsMenu,
                 "subtitleselection": self._downloadSubs,     # SUBTITLE / TEXT button
                 "up": self._up, "down": self._down,
                 "left": self._pageUp, "right": self._pageDown,
@@ -156,11 +157,17 @@ class WGLocalPlayerBrowser(Screen):
                       key=lambda n: n.lower())
         files = self._sorted_files(d, [n for n in names
                                        if os.path.isfile(os.path.join(d, n)) and _is_media(n)])
+        flt = (self._filter or "").lower()
         for n in dirs:
+            if flt and flt not in n.lower():
+                continue
             entries.append({"type": "dir", "path": os.path.join(d, n) + "/", "label": n})
         for n in files:
             p = os.path.join(d, n)
-            entries.append({"type": "file", "path": p, "label": _clean_label(p)})
+            label = _clean_label(p)
+            if flt and flt not in label.lower() and flt not in n.lower():
+                continue
+            entries.append({"type": "file", "path": p, "label": label})
         return entries
 
     def _scan_continue(self):
@@ -197,12 +204,19 @@ class WGLocalPlayerBrowser(Screen):
         n = len(self._selected)
         self["status"].setText(("%d selected" % n) if n else "")
 
-    def _load(self, d, index=0):
+    def _load(self, d, index=0, keep_filter=False):
         self._mode = "dir"
+        if not keep_filter and d != self._dir:
+            self._filter = ""                        # a new folder starts unfiltered
         self._dir = d
         self._entries = self._scan(d)
         self._rebuild(index)
-        self["path"].setText(d + ("    [sort: %s]" % _sort_mode() if _sort_mode() != "name" else ""))
+        extra = ""
+        if _sort_mode() != "name":
+            extra += "    [sort: %s]" % _sort_mode()
+        if self._filter:
+            extra += "    [filter: %s]" % self._filter
+        self["path"].setText(d + extra)
         try:
             config.plugins.wglocalplayer.start_dir.value = d
             config.plugins.wglocalplayer.start_dir.save()
@@ -358,6 +372,135 @@ class WGLocalPlayerBrowser(Screen):
     def _settings(self):
         from .wg_setup import WGLocalPlayerSetup
         self.session.open(WGLocalPlayerSetup)
+
+    # --- actions menu (MENU) ---------------------------------------------
+    def _actionsMenu(self):
+        """A context menu so new actions don't each need their own button."""
+        from .themed import ChoiceBox
+        e = self._cur()
+        is_file = bool(e and e["type"] == "file")
+        items = []
+        if is_file:
+            from ..player.nova.plugin_state import is_watched
+            if is_watched(e["path"]):
+                items.append(("Mark as unwatched", "unwatched"))
+            else:
+                items.append(("Mark as watched", "watched"))
+            items.append(("File info", "info"))
+            items.append(("Download subtitles", "subs"))
+        items.append(("Play all unwatched in this folder", "unwatched_all"))
+        if self._filter:
+            items.append(("Clear filter", "clearfilter"))
+        else:
+            items.append(("Search / filter", "filter"))
+        items.append(("Settings", "settings"))
+        self.session.openWithCallback(self._onAction, ChoiceBox,
+                                      title="More actions", list=items)
+
+    def _onAction(self, choice):
+        if not choice:
+            return
+        a = choice[1]
+        if a == "settings":
+            self._settings()
+        elif a == "filter":
+            self._openFilter()
+        elif a == "clearfilter":
+            self._filter = ""
+            self._load(self._dir, keep_filter=True)
+        elif a == "unwatched_all":
+            self._playUnwatched()
+        elif a in ("watched", "unwatched", "info", "subs"):
+            e = self._cur()
+            if not e or e["type"] != "file":
+                return
+            if a == "watched":
+                from ..player.nova.plugin_state import mark_watched
+                mark_watched(e["path"])
+                self._load(self._dir, index=self["list"].getSelectionIndex() or 0,
+                           keep_filter=True)
+            elif a == "unwatched":
+                from ..player.nova.plugin_state import mark_unwatched
+                mark_unwatched(e["path"])
+                self._load(self._dir, index=self["list"].getSelectionIndex() or 0,
+                           keep_filter=True)
+            elif a == "info":
+                self._fileInfo(e["path"])
+            elif a == "subs":
+                self._downloadSubs()
+
+    # --- search / filter (#3) --------------------------------------------
+    def _openFilter(self):
+        try:
+            from Screens.VirtualKeyBoard import VirtualKeyBoard
+        except Exception:
+            return
+        self.session.openWithCallback(
+            self._onFilter, VirtualKeyBoard,
+            title="Filter this folder (blank = show all)", text=self._filter or "")
+
+    def _onFilter(self, text):
+        self._filter = (text or "").strip()
+        self._load(self._dir, keep_filter=True)
+
+    # --- play all unwatched (#4) -----------------------------------------
+    def _playUnwatched(self):
+        from ..player.nova.plugin_state import is_watched
+        vids, auds = [], []
+        for e in self._entries:
+            if e["type"] != "file":
+                continue
+            p = e["path"]
+            if is_watched(p):
+                continue
+            ext = os.path.splitext(p)[1].lower()
+            if ext in _VID:
+                vids.append(p)
+            elif ext in _AUD:
+                auds.append(p)
+        if vids:
+            from ..player import play_playlist
+            play_playlist(self.session, vids)
+        elif auds:
+            from .audio_player import AudioPlaylistPlayer
+            self.session.open(AudioPlaylistPlayer, auds, 0, None)
+        else:
+            from .themed import MessageBox
+            self.session.open(MessageBox, "Nothing unwatched here.",
+                              MessageBox.TYPE_INFO, timeout=4)
+
+    # --- file info (#10) --------------------------------------------------
+    def _fileInfo(self, path):
+        import time as _t
+        lines = [_clean_label(path), ""]
+        try:
+            stt = os.stat(path)
+            size_gb = stt.st_size / (1024.0 * 1024.0 * 1024.0)
+            if size_gb >= 1:
+                lines.append("Size: %.2f GB" % size_gb)
+            else:
+                lines.append("Size: %.0f MB" % (stt.st_size / (1024.0 * 1024.0)))
+            lines.append("Modified: " + _t.strftime("%Y-%m-%d %H:%M",
+                                                    _t.localtime(stt.st_mtime)))
+        except Exception:
+            pass
+        try:
+            from ..player.nova.plugin_state import position_info, watched_text
+            pos, total = position_info(path)
+            if total > 60:
+                lines.append("Length: %d:%02d" % (total // 60, total % 60))
+            wt = watched_text(path)
+            if wt:
+                lines.append("Status: " + wt)
+        except Exception:
+            pass
+        bn = os.path.basename(path)
+        if bn != os.path.basename(_clean_label(path)):
+            lines.append("")
+            lines.append("File: " + bn)
+        from .themed import MessageBox
+        self.session.open(MessageBox, "\n".join(lines),
+                          MessageBox.TYPE_INFO, timeout=15)
 
     # --- subtitles --------------------------------------------------------
     def _downloadSubs(self):
