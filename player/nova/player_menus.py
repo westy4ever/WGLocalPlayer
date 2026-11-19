@@ -582,6 +582,7 @@ class PlayerMenus(object):
         # or a countdown): named for what it does
         rows.append((u"\u25a0 Stop download" if rec_on else u"\u25cf Download this film", rec_on))
         rows.append((u"Chapters", False))
+        rows.append((u"Marks / bookmarks", False))
         return rows
 
     def _skipSecs(self):
@@ -710,6 +711,8 @@ class PlayerMenus(object):
                     self._pl_recordCurrentStream()
             elif col == "timer" and idx == 2:
                 self._showChapters()
+            elif col == "timer" and idx == 3:
+                self._showMarks()
             elif col == "settings":
                 if idx == 0:
                     self._pl_skipIntro()
@@ -730,6 +733,8 @@ class PlayerMenus(object):
             self._pl_streamInfo()
         elif action == "chapters":
             self._showChapters()
+        elif action == "marks":
+            self._showMarks()
         elif action == "selftest":
             self._runSelfTest()
         elif action == "help":
@@ -745,6 +750,56 @@ class PlayerMenus(object):
             self._pl_recordCurrentStream()
         elif action == "stoprec":
             self._pl_stopRecording()
+
+    # ── [2026-11-19] cut marks / bookmarks (recordings) ─────────────────
+    def _showMarks(self):
+        from .wg_cuts import current_pts
+        if current_pts(self.session) < 0:
+            self["status"].setText(u"Marks aren't available for this video")
+            self._pl_showOSD(True)
+            return
+        items = [
+            (u"Toggle bookmark here", "bm"),
+            (u"Jump to next mark", "next"),
+            (u"Jump to previous mark", "prev"),
+            (u"Mark cut start (IN)", "in"),
+            (u"Mark cut end (OUT)", "out"),
+            (u"Clear all marks", "clear"),
+        ]
+        self.session.openWithCallback(self._onMarksChoice, ChoiceBox,
+                                      u"Marks / bookmarks", items)
+
+    def _onMarksChoice(self, choice):
+        if not choice:
+            return
+        from .wg_cuts import (current_pts, toggle_bookmark, add_mark, clear_marks,
+                              next_mark, prev_mark, seek_to, CUT_IN, CUT_OUT)
+        s = self.session
+        a = choice[1]
+        pts = current_pts(s)
+        msg = u""
+        if a == "bm":
+            msg = u"Bookmark added" if toggle_bookmark(s, pts) else u"Bookmark removed"
+        elif a == "in":
+            add_mark(s, pts, CUT_IN); msg = u"Cut start marked"
+        elif a == "out":
+            add_mark(s, pts, CUT_OUT); msg = u"Cut end marked"
+        elif a == "clear":
+            clear_marks(s); msg = u"Marks cleared"
+        elif a == "next":
+            t = next_mark(s, pts)
+            if t >= 0 and seek_to(s, t):
+                msg = u"Jumped to next mark"
+            else:
+                msg = u"No next mark"
+        elif a == "prev":
+            t = prev_mark(s, pts)
+            if t >= 0 and seek_to(s, t):
+                msg = u"Jumped to previous mark"
+            else:
+                msg = u"No previous mark"
+        self["status"].setText(msg)
+        self._pl_showOSD(True)
 
     # ── [player-ux] chapters / jump points ──────────────────────────────
     # Streams here have no real chapter markers (remote URLs, not local

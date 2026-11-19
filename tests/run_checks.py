@@ -624,6 +624,65 @@ def check_actions():
         ok("sleep timer cancels cleanly")
 
 
+def check_cuts():
+    print("\n[19] cut marks: bookmark toggle, IN/OUT, next/prev, keep last")
+    c = imp("player.nova.wg_cuts")
+    P = 90000
+
+    class _Cue(object):
+        def __init__(self): self.lst = []
+        def getCutList(self): return list(self.lst)
+        def setCutList(self, l): self.lst = list(l)
+    class _Seek(object):
+        def __init__(self, pts): self.pts = pts
+        def getPlayPosition(self): return (0, self.pts)
+        def seekTo(self, pts): self.pts = pts
+    class _Svc(object):
+        def __init__(self, pts): self._c = _Cue(); self._s = _Seek(pts)
+        def cueSheet(self): return self._c
+        def seek(self): return self._s
+    class _Nav(object):
+        def __init__(self, svc): self._svc = svc
+        def getCurrentService(self): return self._svc
+    class _Sess(object):
+        def __init__(self, svc): self.nav = _Nav(svc)
+
+    svc = _Svc(100 * P)
+    s = _Sess(svc)
+
+    # add a bookmark at 100s, then toggling near it removes it
+    if not c.toggle_bookmark(s, 100 * P) or len(svc._c.lst) != 1:
+        fail("bookmark add failed: %r" % svc._c.lst)
+    elif c.toggle_bookmark(s, 101 * P) or svc._c.lst:
+        fail("bookmark toggle near it should remove: %r" % svc._c.lst)
+    else:
+        ok("bookmark toggles on and off at the current position")
+
+    # IN/OUT marks store with the right type
+    c.add_mark(s, 50 * P, c.CUT_IN)
+    c.add_mark(s, 70 * P, c.CUT_OUT)
+    types = sorted(m[1] for m in c.get_marks(s))
+    if types != [c.CUT_IN, c.CUT_OUT]:
+        fail("IN/OUT not stored: %r" % c.get_marks(s))
+    else:
+        ok("cut IN and OUT marks are stored")
+
+    # next/prev from 60s -> next is 70s (OUT), prev is 50s (IN)
+    if c.next_mark(s, 60 * P) != 70 * P or c.prev_mark(s, 60 * P) != 50 * P:
+        fail("next/prev wrong: next=%r prev=%r" % (c.next_mark(s, 60 * P), c.prev_mark(s, 60 * P)))
+    else:
+        ok("next/previous mark picks the nearest on each side")
+
+    # clear keeps the last-played mark so resume still works
+    svc._c.lst.append((80 * P, c.CUT_LAST))
+    c.clear_marks(s)
+    left = c.get_marks(s)
+    if left != [(80 * P, c.CUT_LAST)]:
+        fail("clear should keep the last-played mark: %r" % left)
+    else:
+        ok("clearing marks keeps the resume (last-played) mark")
+
+
 def check_broadcast_subs():
     print("\n[18] broadcast subtitles: list DVB/teletext tracks, skip files")
     ns = imp("player.nova.novaplay_subtitles")
@@ -886,7 +945,7 @@ def main():
                check_isolation, check_hotkey, check_recordings, check_posters,
                check_settings, check_browser, check_library, check_subtitles,
                check_actions, check_trash, check_autosubs, check_poster,
-               check_series, check_broadcast_subs):
+               check_series, check_broadcast_subs, check_cuts):
         try:
             fn()
         except Exception as e:
