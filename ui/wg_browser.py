@@ -411,6 +411,8 @@ class WGLocalPlayerBrowser(Screen):
                 items.append(("Mark as watched", "watched"))
             items.append(("File info", "info"))
             items.append(("Download subtitles", "subs"))
+        if self._mode == "dir" and any(e["type"] == "file" for e in self._entries):
+            items.append(("Poster view", "poster"))
         items.append(("Play all unwatched in this folder", "unwatched_all"))
         if self._filter:
             items.append(("Clear filter", "clearfilter"))
@@ -463,6 +465,8 @@ class WGLocalPlayerBrowser(Screen):
             self._load(self._dir, keep_filter=True)
         elif a == "unwatched_all":
             self._playUnwatched()
+        elif a == "poster":
+            self._openPoster()
         elif a == "favs":
             self._openFavorites()
         elif a == "fav":
@@ -495,6 +499,14 @@ class WGLocalPlayerBrowser(Screen):
                 self._fileInfo(e["path"])
             elif a == "subs":
                 self._downloadSubs()
+
+    # --- poster view (#6) -------------------------------------------------
+    def _openPoster(self):
+        files = [e["path"] for e in self._entries if e["type"] == "file"]
+        if not files:
+            return
+        from .wg_grid import WGLocalPlayerPoster
+        self.session.open(WGLocalPlayerPoster, self._dir, files)
 
     # --- search / filter (#3) --------------------------------------------
     def _openFilter(self):

@@ -116,7 +116,8 @@ def check_imports():
         except Exception as e:
             fail("import player/nova/%s.py: %s" % (mod, e)); continue
     for mod in ("constants", "utils.logging_config", "player", "ui.themed",
-                "ui.audio_player", "ui.wg_browser", "ui.wg_setup", "plugin"):
+                "ui.audio_player", "ui.wg_browser", "ui.wg_setup", "ui.wg_grid",
+                "wg_sleep", "wg_trash", "plugin"):
         try:
             imp(mod)
         except Exception as e:
@@ -623,6 +624,28 @@ def check_actions():
         ok("sleep timer cancels cleanly")
 
 
+def check_poster():
+    print("\n[16] poster view: local artwork resolves")
+    import tempfile
+    g = imp("ui.wg_grid")
+    d = tempfile.mkdtemp()
+    mkv = os.path.join(d, "Movie.mkv"); open(mkv, "w").close()
+    # a sibling poster next to the video is used as-is (no network)
+    jpg = os.path.join(d, "Movie.jpg"); open(jpg, "w").write("x")
+    got = g._poster_file(mkv)
+    if got != jpg:
+        fail("local poster not used: %r" % got)
+    else:
+        ok("a sibling <name>.jpg is used as the poster")
+    # folder.jpg fallback for a file with no own image
+    mp4 = os.path.join(d, "Other.mp4"); open(mp4, "w").close()
+    folder = os.path.join(d, "folder.jpg"); open(folder, "w").write("x")
+    if g._poster_file(mp4) != folder:
+        fail("folder.jpg fallback not used: %r" % g._poster_file(mp4))
+    else:
+        ok("folder.jpg is used when a file has no own image")
+
+
 def check_autosubs():
     print("\n[15] auto subtitles: pick best in-language result + download")
     ns = imp("player.nova.novaplay_subtitles")
@@ -767,7 +790,7 @@ def main():
     for fn in (check_imports, check_facade, check_plugin, check_logic,
                check_isolation, check_hotkey, check_recordings, check_posters,
                check_settings, check_browser, check_library, check_subtitles,
-               check_actions, check_trash, check_autosubs):
+               check_actions, check_trash, check_autosubs, check_poster):
         try:
             fn()
         except Exception as e:
