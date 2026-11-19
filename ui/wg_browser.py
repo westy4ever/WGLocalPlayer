@@ -411,8 +411,17 @@ class WGLocalPlayerBrowser(Screen):
                 items.append(("Mark as watched", "watched"))
             items.append(("File info", "info"))
             items.append(("Download subtitles", "subs"))
+        vids_here = [e["path"] for e in self._entries
+                     if e["type"] == "file" and os.path.splitext(e["path"])[1].lower() in _VID]
         if self._mode == "dir" and any(e["type"] == "file" for e in self._entries):
             items.append(("Poster view", "poster"))
+        if self._mode == "dir":
+            try:
+                from .wg_series import looks_like_series
+                if looks_like_series(vids_here):
+                    items.append(("Resume series — next unwatched episode", "series"))
+            except Exception:
+                pass
         items.append(("Play all unwatched in this folder", "unwatched_all"))
         if self._filter:
             items.append(("Clear filter", "clearfilter"))
@@ -467,6 +476,8 @@ class WGLocalPlayerBrowser(Screen):
             self._playUnwatched()
         elif a == "poster":
             self._openPoster()
+        elif a == "series":
+            self._resumeSeries()
         elif a == "favs":
             self._openFavorites()
         elif a == "fav":
@@ -499,6 +510,19 @@ class WGLocalPlayerBrowser(Screen):
                 self._fileInfo(e["path"])
             elif a == "subs":
                 self._downloadSubs()
+
+    # --- resume series (#7) ----------------------------------------------
+    def _resumeSeries(self):
+        vids = [e["path"] for e in self._entries
+                if e["type"] == "file" and os.path.splitext(e["path"])[1].lower() in _VID]
+        if not vids:
+            return
+        from .wg_series import next_unwatched
+        ordered, idx = next_unwatched(vids)
+        if not ordered:
+            return
+        from ..player import play_playlist
+        play_playlist(self.session, ordered, idx)
 
     # --- poster view (#6) -------------------------------------------------
     def _openPoster(self):

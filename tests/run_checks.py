@@ -116,7 +116,7 @@ def check_imports():
         except Exception as e:
             fail("import player/nova/%s.py: %s" % (mod, e)); continue
     for mod in ("constants", "utils.logging_config", "player", "ui.themed",
-                "ui.audio_player", "ui.wg_browser", "ui.wg_setup", "ui.wg_grid",
+                "ui.audio_player", "ui.wg_browser", "ui.wg_setup", "ui.wg_grid", "ui.wg_series",
                 "wg_sleep", "wg_trash", "plugin"):
         try:
             imp(mod)
@@ -624,6 +624,52 @@ def check_actions():
         ok("sleep timer cancels cleanly")
 
 
+def check_series():
+    print("\n[17] series: detect, order naturally, resume next unwatched")
+    import tempfile
+    s = imp("ui.wg_series")
+    ps = imp("player.nova.plugin_state")
+    ps._STATE_FILE = os.path.join(tempfile.mkdtemp(), "state.json")
+    ps._cache["state"] = None
+
+    d = tempfile.mkdtemp()
+    eps = [os.path.join(d, n) for n in
+           ("Show S01E01.mkv", "Show S01E02.mkv", "Show S01E10.mkv", "Show S01E03.mkv")]
+    for p in eps:
+        open(p, "w").close()
+
+    if not s.looks_like_series(eps):
+        fail("SxxEyy folder not detected as a series")
+    else:
+        ok("a folder of SxxEyy files is seen as a series")
+    # a couple of random movies is NOT a series
+    movies = [os.path.join(d, "Inception.mkv"), os.path.join(d, "Dune.mkv")]
+    for p in movies:
+        open(p, "w").close()
+    if s.looks_like_series(movies):
+        fail("two unrelated movies wrongly flagged as a series")
+    else:
+        ok("unrelated movies are not flagged as a series")
+
+    # natural order: E02 before E10
+    ordered = s.episode_sort(eps)
+    names = [os.path.basename(p) for p in ordered]
+    if names != ["Show S01E01.mkv", "Show S01E02.mkv", "Show S01E03.mkv", "Show S01E10.mkv"]:
+        fail("episode order wrong: %r" % names)
+    else:
+        ok("episodes sort naturally (E02 before E10)")
+
+    # next unwatched: mark E01, E02 done -> resume at E03
+    e01 = os.path.join(d, "Show S01E01.mkv")
+    e02 = os.path.join(d, "Show S01E02.mkv")
+    ps.mark_watched(e01); ps.mark_watched(e02)
+    _ord, idx = s.next_unwatched(eps)
+    if os.path.basename(_ord[idx]) != "Show S01E03.mkv":
+        fail("next unwatched should be E03, got %r" % os.path.basename(_ord[idx]))
+    else:
+        ok("resume picks the first unfinished episode (E03)")
+
+
 def check_poster():
     print("\n[16] poster view: local artwork resolves")
     import tempfile
@@ -790,7 +836,8 @@ def main():
     for fn in (check_imports, check_facade, check_plugin, check_logic,
                check_isolation, check_hotkey, check_recordings, check_posters,
                check_settings, check_browser, check_library, check_subtitles,
-               check_actions, check_trash, check_autosubs, check_poster):
+               check_actions, check_trash, check_autosubs, check_poster,
+               check_series):
         try:
             fn()
         except Exception as e:
