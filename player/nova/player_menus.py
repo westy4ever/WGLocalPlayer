@@ -762,8 +762,8 @@ class PlayerMenus(object):
             (u"Toggle bookmark here", "bm"),
             (u"Jump to next mark", "next"),
             (u"Jump to previous mark", "prev"),
-            (u"Mark cut start (IN)", "in"),
-            (u"Mark cut end (OUT)", "out"),
+            (u"Mark START of section to skip", "skipstart"),
+            (u"Mark END of section to skip", "skipend"),
             (u"Clear all marks", "clear"),
         ]
         self.session.openWithCallback(self._onMarksChoice, ChoiceBox,
@@ -780,10 +780,10 @@ class PlayerMenus(object):
         msg = u""
         if a == "bm":
             msg = u"Bookmark added" if toggle_bookmark(s, pts) else u"Bookmark removed"
-        elif a == "in":
-            add_mark(s, pts, CUT_IN); msg = u"Cut start marked"
-        elif a == "out":
-            add_mark(s, pts, CUT_OUT); msg = u"Cut end marked"
+        elif a == "skipstart":
+            add_mark(s, pts, CUT_OUT); msg = u"Skip start marked"
+        elif a == "skipend":
+            add_mark(s, pts, CUT_IN); msg = u"Skip end marked"
         elif a == "clear":
             clear_marks(s); msg = u"Marks cleared"
         elif a == "next":

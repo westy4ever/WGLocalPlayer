@@ -5,8 +5,11 @@ Marks are stored through the service's own cue sheet (iCueSheet), which is what
 Enigma2 persists to <name>.ts.cuts, so the marks this editor makes are the same
 ones the native movie player reads. Each mark is (pts, type) with pts in 90 kHz:
   0 IN · 1 OUT · 2 bookmark · 3 last-played.
-This module manages marks and jumps between them; it does not auto-skip during
-playback (the IN/OUT keep-vs-cut behaviour is left to a later, box-verified step).
+This module manages marks, jumps between them, and lists the regions to skip.
+Enigma2 keeps the material between an IN and the following OUT and removes the
+gap between an OUT and the next IN, so a section to skip is marked OUT at its
+start and IN at its end (same as the native cut editor); skip_regions() returns
+those (start, end) gaps for the player's auto-skip.
 """
 CUT_IN, CUT_OUT, CUT_MARK, CUT_LAST = 0, 1, 2, 3
 _PTS = 90000
@@ -104,3 +107,20 @@ def prev_mark(session, pts):
     cand = [m[0] for m in get_marks(session)
             if m[1] in (CUT_IN, CUT_OUT, CUT_MARK) and m[0] < pts - _PTS]
     return max(cand) if cand else -1
+
+
+def regions_from_marks(marks):
+    """(start, end) gaps to skip: each OUT paired with the next IN after it."""
+    regions = []
+    out_at = None
+    for pts, typ in sorted(marks, key=lambda m: m[0]):
+        if typ == CUT_OUT:
+            out_at = pts
+        elif typ == CUT_IN and out_at is not None and pts > out_at:
+            regions.append((out_at, pts))
+            out_at = None
+    return regions
+
+
+def skip_regions(session):
+    return regions_from_marks(get_marks(session))

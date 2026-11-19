@@ -41,6 +41,7 @@ def _setup_config():
     wlp.auto_subs = ConfigSelection(default="ask", choices=[
         ("off", "Off"), ("ask", "Ask to search online"),
         ("auto", "Download automatically")])
+    wlp.auto_skip_cuts = ConfigYesNo(default=True)
     return wlp
 
 

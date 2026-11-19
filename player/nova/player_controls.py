@@ -260,6 +260,63 @@ class PlayerControls(object):
         if not self._pl_studioDedup(+1):
             self._pl_seek(+self._stepForHold(+1))
 
+    # ── [2026-11-19] auto-skip marked (ad) sections during playback ──────
+    def _pl_autoSkipStart(self):
+        self._skip_timer = getattr(self, "_skip_timer", None)
+        self._skip_regions = []
+        self._skip_done = set()
+        try:
+            from Components.config import config
+            if not config.plugins.wglocalplayer.auto_skip_cuts.value:
+                return
+        except Exception:
+            return
+        try:
+            from .wg_cuts import skip_regions
+            self._skip_regions = skip_regions(self.session)
+        except Exception:
+            self._skip_regions = []
+        if not self._skip_regions:
+            return
+        try:
+            from enigma import eTimer
+            self._skip_timer = eTimer()
+            try:
+                self._skip_timer.callback.append(self._pl_autoSkipTick)
+            except Exception:
+                self._skip_timer.timeout.get().append(self._pl_autoSkipTick)
+            self._skip_timer.start(700, False)
+        except Exception:
+            pass
+
+    def _pl_autoSkipTick(self):
+        try:
+            from .wg_cuts import current_pts, seek_to
+            pos = current_pts(self.session)
+            if pos < 0:
+                return
+            for start, end in getattr(self, "_skip_regions", []):
+                if start <= pos < end - 45000 and (start, end) not in self._skip_done:
+                    self._skip_done.add((start, end))     # once per region
+                    if seek_to(self.session, end):
+                        try:
+                            self["status"].setText(u"Skipped a marked section")
+                            self._pl_showOSD(True)
+                        except Exception:
+                            pass
+                    return
+        except Exception:
+            pass
+
+    def _pl_autoSkipStop(self):
+        t = getattr(self, "_skip_timer", None)
+        if t is not None:
+            try:
+                t.stop()
+            except Exception:
+                pass
+        self._skip_timer = None
+
     def _pl_navUpKey(self):
         if self._studioOverlayActive:
             if not self._pl_studioDedup(-2):
@@ -511,6 +568,10 @@ class PlayerControls(object):
         except Exception:
             pass
         stop_pos_tracker()
+        try:
+            self._pl_autoSkipStop()
+        except Exception:
+            pass
         try:
             self._restoreSystemAspect()
         except Exception:

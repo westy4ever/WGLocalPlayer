@@ -682,6 +682,21 @@ def check_cuts():
     else:
         ok("clearing marks keeps the resume (last-played) mark")
 
+    # skip regions: a section to skip is OUT at its start, IN at its end
+    # (enigma2 keeps IN..OUT, drops OUT..IN) -> ad break 120s..180s
+    marks = [(120 * P, c.CUT_OUT), (180 * P, c.CUT_IN),
+             (300 * P, c.CUT_MARK)]                 # a lone bookmark is not a region
+    regions = c.regions_from_marks(marks)
+    if regions != [(120 * P, 180 * P)]:
+        fail("skip region wrong: %r" % regions)
+    else:
+        ok("skip region = OUT(start)..IN(end), bookmarks ignored")
+    # a dangling OUT with no following IN makes no region (no accidental skip to end)
+    if c.regions_from_marks([(120 * P, c.CUT_OUT)]) != []:
+        fail("a lone OUT should make no skip region")
+    else:
+        ok("a lone OUT (no end) never skips")
+
 
 def check_broadcast_subs():
     print("\n[18] broadcast subtitles: list DVB/teletext tracks, skip files")

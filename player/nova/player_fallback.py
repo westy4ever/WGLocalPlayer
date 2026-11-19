@@ -444,6 +444,10 @@ class PlayerFallback(object):
         except Exception:
             pass
         try:
+            self._pl_autoSkipStart()             # [2026-11-19] auto-skip marked sections
+        except Exception:
+            pass
+        try:
             self._embeddedProbe()                # [2026-11-05] built-in subtitle list, in the background
         except Exception:
             pass
