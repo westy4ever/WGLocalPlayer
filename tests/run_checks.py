@@ -564,6 +564,7 @@ def check_actions():
 
     brw = br.WGLocalPlayerBrowser.__new__(br.WGLocalPlayerBrowser)
     brw.session = _Rec()
+    brw._mode = "dir"; brw._dir = d
     brw._entries = [{"type": "file", "path": a}, {"type": "file", "path": b}]
     ps.mark_watched(b)                     # b done, a unwatched
     brw._playUnwatched()
@@ -591,6 +592,35 @@ def check_actions():
         fail("actions menu missing entries for an unwatched file: %r" % labels)
     else:
         ok("MENU offers watched/info/subs for a file")
+
+    # favourites round-trip + menu reflects dir membership
+    ps.add_favorite(d)
+    if ps.get_favorites() != [d]:
+        fail("add_favorite failed: %r" % ps.get_favorites())
+    else:
+        ok("favourites add/list round-trips")
+    brw._mode = "dir"; brw._dir = d
+    brw.session = _Rec(); brw._actionsMenu()
+    op = brw.session.opened
+    labels = [t for t, _v in op[2].get("list", [])] if op else []
+    vals = [v for _t, v in op[2].get("list", [])] if op else []
+    if "unfav" not in vals or "sleep" not in vals or "favs" not in vals:
+        fail("menu missing favourite/sleep entries in a saved folder: %r" % vals)
+    else:
+        ok("MENU shows Favourites / remove-fav / Sleep timer")
+    ps.remove_favorite(d)
+    if ps.get_favorites() != []:
+        fail("remove_favorite failed: %r" % ps.get_favorites())
+    else:
+        ok("remove_favorite clears it")
+
+    # sleep timer: set then cancel (no enigma -> helper degrades gracefully)
+    sl = imp("wg_sleep")
+    sl.cancel()
+    if sl.remaining_minutes() != 0:
+        fail("sleep timer should be off after cancel")
+    else:
+        ok("sleep timer cancels cleanly")
 
 
 def check_subtitles():

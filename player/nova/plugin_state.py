@@ -188,6 +188,36 @@ def in_progress(limit=40):
     return rows[:limit]
 
 
+def get_favorites():
+    """[2026-11-19] saved quick-jump folders (a list of paths)."""
+    fav = (_load_state().get("config") or {}).get("favorites")
+    return list(fav) if isinstance(fav, list) else []
+
+
+def add_favorite(path):
+    if not path:
+        return
+    with _STATE_LOCK:
+        st = _load_state()
+        fav = st.setdefault("config", {}).get("favorites")
+        if not isinstance(fav, list):
+            fav = []
+        if path not in fav:
+            fav.append(path)
+            st["config"]["favorites"] = fav
+            _save_state(st)
+
+
+def remove_favorite(path):
+    with _STATE_LOCK:
+        st = _load_state()
+        fav = st.setdefault("config", {}).get("favorites")
+        if isinstance(fav, list) and path in fav:
+            fav.remove(path)
+            st["config"]["favorites"] = fav
+            _save_state(st)
+
+
 def mark_watched(url):
     """[2026-11-19] mark an item fully watched by hand (sets the ✓, clears resume)."""
     if not url:

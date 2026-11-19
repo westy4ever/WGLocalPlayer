@@ -393,6 +393,27 @@ class WGLocalPlayerBrowser(Screen):
             items.append(("Clear filter", "clearfilter"))
         else:
             items.append(("Search / filter", "filter"))
+        # favourites (quick-jump folders)
+        try:
+            from ..player.nova.plugin_state import get_favorites
+            favs = get_favorites()
+        except Exception:
+            favs = []
+        if favs:
+            items.append(("Favourites… (%d)" % len(favs), "favs"))
+        if self._mode == "dir":
+            if self._dir in favs:
+                items.append(("Remove this folder from favourites", "unfav"))
+            else:
+                items.append(("Add this folder to favourites", "fav"))
+        # sleep timer
+        try:
+            from ..wg_sleep import remaining_minutes
+            rm = remaining_minutes()
+        except Exception:
+            rm = 0
+        items.append((("Sleep timer (%d min left)" % rm) if rm else "Sleep timer…",
+                      "sleep"))
         items.append(("Settings", "settings"))
         self.session.openWithCallback(self._onAction, ChoiceBox,
                                       title="More actions", list=items)
@@ -410,6 +431,16 @@ class WGLocalPlayerBrowser(Screen):
             self._load(self._dir, keep_filter=True)
         elif a == "unwatched_all":
             self._playUnwatched()
+        elif a == "favs":
+            self._openFavorites()
+        elif a == "fav":
+            from ..player.nova.plugin_state import add_favorite
+            add_favorite(self._dir)
+        elif a == "unfav":
+            from ..player.nova.plugin_state import remove_favorite
+            remove_favorite(self._dir)
+        elif a == "sleep":
+            self._openSleep()
         elif a in ("watched", "unwatched", "info", "subs"):
             e = self._cur()
             if not e or e["type"] != "file":
@@ -442,6 +473,64 @@ class WGLocalPlayerBrowser(Screen):
     def _onFilter(self, text):
         self._filter = (text or "").strip()
         self._load(self._dir, keep_filter=True)
+
+    # --- favourites (#8) --------------------------------------------------
+    def _openFavorites(self):
+        from ..player.nova.plugin_state import get_favorites
+        from .themed import ChoiceBox
+        favs = get_favorites()
+        if not favs:
+            return
+        items = [(p, p) for p in favs]
+        self.session.openWithCallback(self._onFavorite, ChoiceBox,
+                                      title="Go to favourite", list=items)
+
+    def _onFavorite(self, choice):
+        if not choice:
+            return
+        import os as _os
+        d = choice[1]
+        if _os.path.isdir(d):
+            self._load(d if d.endswith("/") else d + "/")
+        else:
+            from ..player.nova.plugin_state import remove_favorite
+            remove_favorite(d)                       # stale folder: drop it
+            from .themed import MessageBox
+            self.session.open(MessageBox, "That folder is gone; removed it.",
+                              MessageBox.TYPE_INFO, timeout=4)
+
+    # --- sleep timer (#5) -------------------------------------------------
+    def _openSleep(self):
+        from .themed import ChoiceBox
+        from ..wg_sleep import remaining_minutes
+        items = [("Off", "0"), ("15 minutes", "15"), ("30 minutes", "30"),
+                 ("45 minutes", "45"), ("60 minutes", "60"), ("90 minutes", "90"),
+                 ("120 minutes", "120")]
+        title = "Sleep timer"
+        rm = remaining_minutes()
+        if rm:
+            title = "Sleep timer (%d min left)" % rm
+        self.session.openWithCallback(self._onSleep, ChoiceBox,
+                                      title=title, list=items)
+
+    def _onSleep(self, choice):
+        if not choice:
+            return
+        from ..wg_sleep import set_sleep, cancel
+        try:
+            mins = int(choice[1])
+        except Exception:
+            mins = 0
+        from .themed import MessageBox
+        if mins <= 0:
+            cancel()
+            self.session.open(MessageBox, "Sleep timer off.",
+                              MessageBox.TYPE_INFO, timeout=3)
+        else:
+            set_sleep(self.session, mins)
+            self.session.open(MessageBox,
+                              "Box will go to standby in %d minutes." % mins,
+                              MessageBox.TYPE_INFO, timeout=4)
 
     # --- play all unwatched (#4) -----------------------------------------
     def _playUnwatched(self):
