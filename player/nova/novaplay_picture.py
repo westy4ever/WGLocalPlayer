@@ -139,10 +139,17 @@ def _restore_items(all_items=False):
         return
     dst = False
     paths = list(_saved)
+    # a full-frame window = "no zoom"; used when the saved original is blank
+    # (an empty dst_* value written back does NOT un-zoom on some boxes)
+    _FULL = {"dst_left": 0, "dst_top": 0, "dst_width": 720, "dst_height": 576}
     for path, old in list(_saved.items()):
+        val = old
+        name = path.rsplit("/", 1)[-1]
+        if path.startswith(_VMPEG) and name in _FULL and (val is None or not str(val).strip()):
+            val = "%08x" % _FULL[name]
         try:
             with open(path, "w") as f:
-                f.write(old)
+                f.write(val)
         except Exception:
             pass
         dst = dst or path.startswith(_VMPEG)

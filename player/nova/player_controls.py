@@ -244,14 +244,18 @@ class PlayerControls(object):
 
     def _pl_navLeftKey(self):
         if self._studioOverlayActive:
-            self._studioMove(-1)
+            # [2026-11-19] same debounce as ▲▼: some boxes deliver ◀▶ twice,
+            # which stepped tabs/values by 2 in the Studio
+            if not self._pl_studioDedup(-1):
+                self._studioMove(-1)
             return
         if not self._pl_studioDedup(-1):
             self._pl_seek(-self._stepForHold(-1))
 
     def _pl_navRightKey(self):
         if self._studioOverlayActive:
-            self._studioMove(+1)
+            if not self._pl_studioDedup(+1):
+                self._studioMove(+1)
             return
         if not self._pl_studioDedup(+1):
             self._pl_seek(+self._stepForHold(+1))
