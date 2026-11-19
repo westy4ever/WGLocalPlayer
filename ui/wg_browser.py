@@ -97,19 +97,23 @@ class WGLocalPlayerBrowser(Screen):
         self["status"] = Label("")
         self["hint"] = Label(
             "OK play/open   ·   YELLOW multi-select (hold = all)   ·   GREEN play selected   ·   "
-            "BLUE delete   ·   RED folder   ·   0 sort   ·   MENU settings")
+            "BLUE delete   ·   RED folder   ·   0 sort   ·   SUBTITLE/2 get subs   ·   MENU settings")
         self["actions"] = ActionMap(
-            ["OkCancelActions", "ColorActions", "DirectionActions", "MenuActions"],
+            ["OkCancelActions", "ColorActions", "DirectionActions", "MenuActions",
+             "InfobarSubtitleSelectionActions"],
             {
                 "ok": self._ok, "cancel": self._back,
                 "red": self._playFolder, "green": self._playSelected,
                 "yellow": self._toggle, "yellowlong": self._selectAllOrClear,
                 "blue": self._delete, "menu": self._settings,
+                "subtitleselection": self._downloadSubs,     # SUBTITLE / TEXT button
                 "up": self._up, "down": self._down,
                 "left": self._pageUp, "right": self._pageDown,
             }, -1)
+        # 0 = sort, 2 = download subtitles (a guaranteed binding for images whose
+        # SUBTITLE button isn't mapped outside the infobar).
         self["numberactions"] = NumberActionMap(
-            ["NumberActions"], {"0": self._cycleSort}, -1)
+            ["NumberActions"], {"0": self._cycleSort, "2": self._downloadSubs}, -1)
         self.onLayoutFinish.append(self._first)
 
     def _first(self):
@@ -354,3 +358,62 @@ class WGLocalPlayerBrowser(Screen):
     def _settings(self):
         from .wg_setup import WGLocalPlayerSetup
         self.session.open(WGLocalPlayerSetup)
+
+    # --- subtitles --------------------------------------------------------
+    def _downloadSubs(self):
+        """Fetch online subtitles for the highlighted video (or the single
+        selected one) and remember them so they load on the next play."""
+        paths = self._selectedFiles()
+        if len(paths) == 1:
+            path = paths[0]
+        else:
+            e = self._cur()
+            path = e["path"] if (e and e["type"] == "file") else None
+        if not path or os.path.splitext(path)[1].lower() not in _VID:
+            return                                   # videos only
+        self._subs_path = path
+        from .themed import ChoiceBox
+        self.session.openWithCallback(
+            self._subsProvider, ChoiceBox,
+            title="Download subtitles for:\n%s" % _clean_label(path),
+            list=[("SubSource", "subsource"),
+                  ("SubDL", "subdl"),
+                  ("OpenSubtitles", "opensubtitles")])
+
+    def _subsProvider(self, choice):
+        if not choice:
+            return
+        provider = choice[1]
+        path = getattr(self, "_subs_path", None)
+        if not path:
+            return
+        try:
+            from ..player.nova.plugin_state import _get_config
+            from ..player.nova.novaplay_subtitles import NovaOnlineSubsScreen
+        except Exception:
+            return
+        api_key = str(_get_config(provider + "_api_key", "") or "")
+        self.session.openWithCallback(
+            self._subsPicked, NovaOnlineSubsScreen,
+            _clean_label(path), path, provider, api_key)
+
+    def _subsPicked(self, sub_path=None):
+        path = getattr(self, "_subs_path", None)
+        if not sub_path or not path:
+            return
+        try:
+            from ..player.nova.novaplay_subtitles import to_srt, remember_subtitle
+            try:
+                sub_path = to_srt(sub_path)          # .ass/.vtt/.sub -> .srt
+            except Exception:
+                pass
+            if sub_path and os.path.exists(sub_path):
+                remember_subtitle(path, sub_path, 0)  # auto-loads next play
+                from .themed import MessageBox
+                self.session.open(
+                    MessageBox,
+                    "Subtitle saved. It will load when you play:\n\n%s"
+                    % _clean_label(path),
+                    MessageBox.TYPE_INFO, timeout=5)
+        except Exception:
+            pass

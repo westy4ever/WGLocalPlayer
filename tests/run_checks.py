@@ -524,10 +524,71 @@ def check_library():
         ok("sort by date puts newest first")
 
 
+def check_subtitles():
+    print("\n[12] subtitles: fetch online subs for a local video")
+    import tempfile
+    br = imp("ui.wg_browser")
+    themed = imp("ui.themed")
+    ns = imp("player.nova.novaplay_subtitles")
+
+    d = tempfile.mkdtemp()
+    vid = os.path.join(d, "Some Movie.mkv")
+    open(vid, "w").close()
+
+    class _Rec(object):
+        def __init__(self):
+            self.opened = None
+
+        def openWithCallback(self, cb, screen, *a, **kw):
+            self.opened = (screen, a, kw)
+            self._cb = cb
+
+        def open(self, screen, *a, **kw):
+            self.opened = (screen, a, kw)
+
+    brw = br.WGLocalPlayerBrowser.__new__(br.WGLocalPlayerBrowser)
+    brw.session = _Rec()
+    brw._selectedFiles = lambda: []
+    brw._cur = lambda: {"type": "file", "path": vid}
+
+    # SUBTITLE button -> a provider ChoiceBox with the three engines
+    brw._downloadSubs()
+    op = brw.session.opened
+    if not op or op[0] is not themed.ChoiceBox:
+        fail("_downloadSubs did not open a provider ChoiceBox: %r" % (op,))
+    else:
+        provs = [v for _t, v in op[2].get("list", [])]
+        if provs != ["subsource", "subdl", "opensubtitles"]:
+            fail("provider list wrong: %r" % provs)
+        else:
+            ok("SUBTITLE on a video offers subsource/subdl/opensubtitles")
+
+    # a non-video selection is ignored (no crash, nothing opened)
+    brw.session = _Rec()
+    brw._cur = lambda: {"type": "file", "path": os.path.join(d, "song.mp3")}
+    brw._downloadSubs()
+    if brw.session.opened is not None:
+        fail("_downloadSubs should ignore audio files")
+    else:
+        ok("audio files are skipped (videos only)")
+
+    # picking a provider opens the engine's online-subs screen for that file
+    brw.session = _Rec()
+    brw._subs_path = vid
+    brw._subsProvider(("SubSource", "subsource"))
+    op = brw.session.opened
+    if not op or op[0] is not ns.NovaOnlineSubsScreen:
+        fail("_subsProvider did not open NovaOnlineSubsScreen: %r" % (op,))
+    elif op[1][0] != "Some Movie" or op[1][1] != vid or op[1][2] != "subsource":
+        fail("NovaOnlineSubsScreen args wrong: %r" % (op[1],))
+    else:
+        ok("a chosen provider opens online search for that video")
+
+
 def main():
     for fn in (check_imports, check_facade, check_plugin, check_logic,
                check_isolation, check_hotkey, check_recordings, check_posters,
-               check_settings, check_browser, check_library):
+               check_settings, check_browser, check_library, check_subtitles):
         try:
             fn()
         except Exception as e:
