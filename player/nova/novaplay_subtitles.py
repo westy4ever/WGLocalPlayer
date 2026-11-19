@@ -1848,6 +1848,59 @@ def turn_off_subtitle(session, item_url=""):
             pass
 
 
+def native_subtitle_tracks(session):
+    """Broadcast subtitle tracks carried in the stream (DVB bitmap / teletext),
+    as [(entry_tuple, label), ...]. The entry is handed straight back to
+    enableSubtitle, so selection is correct whatever the tuple means. Our own
+    external-file entries (a path element) are left out."""
+    out = []
+    try:
+        svc = session.nav.getCurrentService()
+        sub = svc.subtitle() if svc else None
+        if not sub:
+            return out
+        lst = sub.getSubtitleList() or []
+    except Exception:
+        return out
+    seen = set()
+    for e in lst:
+        try:
+            if any(isinstance(x, str) and x.startswith("/") for x in e):
+                continue                              # an external file, not broadcast
+            typ = e[0]
+        except Exception:
+            continue
+        kind = {0: "DVB", 1: "Teletext", 2: "Teletext"}.get(typ, "Subtitle")
+        lang = ""
+        try:
+            for x in e[1:]:
+                if isinstance(x, str) and x.strip() and not x.startswith("/"):
+                    lang = x.strip()
+                    break
+        except Exception:
+            pass
+        label = kind + ((" " + lang) if lang else "")
+        key = tuple(e)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append((e, label))
+    return out
+
+
+def enable_native_subtitle(session, entry):
+    """Turn on a broadcast subtitle track returned by native_subtitle_tracks."""
+    try:
+        svc = session.nav.getCurrentService()
+        sub = svc.subtitle() if svc else None
+        if not sub:
+            return False
+        sub.enableSubtitle(entry)
+        return True
+    except Exception:
+        return False
+
+
 def disable_subtitle(session):
     try:
         from .novaplay_substudio import STUDIO

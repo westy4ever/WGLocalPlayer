@@ -624,6 +624,55 @@ def check_actions():
         ok("sleep timer cancels cleanly")
 
 
+def check_broadcast_subs():
+    print("\n[18] broadcast subtitles: list DVB/teletext tracks, skip files")
+    ns = imp("player.nova.novaplay_subtitles")
+
+    class _Sub(object):
+        def __init__(self, lst): self._lst = lst
+        def getSubtitleList(self): return self._lst
+    class _Svc(object):
+        def __init__(self, lst): self._s = _Sub(lst)
+        def subtitle(self): return self._s
+    class _Nav(object):
+        def __init__(self, svc): self._svc = svc
+        def getCurrentService(self): return self._svc
+    class _Sess(object):
+        def __init__(self, svc): self.nav = _Nav(svc)
+
+    lst = [
+        (0, 0x30, 1, 1, "ara"),                      # DVB Arabic
+        (1, 0x31, 150, 1, "eng"),                    # teletext English
+        (1, 0, 0, "/tmp/external.srt"),              # our own external file -> skip
+    ]
+    tracks = ns.native_subtitle_tracks(_Sess(_Svc(lst)))
+    labels = [l for _e, l in tracks]
+    if len(tracks) != 2:
+        fail("should list 2 broadcast tracks (skip the file): %r" % labels)
+    elif not labels[0].startswith("DVB") or "ara" not in labels[0]:
+        fail("DVB label wrong: %r" % labels[0])
+    elif not labels[1].startswith("Teletext") or "eng" not in labels[1]:
+        fail("teletext label wrong: %r" % labels[1])
+    else:
+        ok("DVB + teletext tracks listed with language; external file skipped")
+
+    # enable hands the exact tuple back to the service
+    captured = {}
+    class _Sub2(_Sub):
+        def enableSubtitle(self, e): captured["e"] = e
+    svc2 = _Svc(lst); svc2._s = _Sub2(lst)
+    if not ns.enable_native_subtitle(_Sess(svc2), tracks[0][0]) or captured.get("e") != lst[0]:
+        fail("enable_native_subtitle did not pass the tuple back: %r" % captured.get("e"))
+    else:
+        ok("enabling passes the exact track tuple to the service")
+
+    # no service -> safe no-op
+    if ns.native_subtitle_tracks(_Sess(None)) != []:
+        fail("no service should give no tracks")
+    else:
+        ok("no service -> empty list (safe)")
+
+
 def check_series():
     print("\n[17] series: detect, order naturally, resume next unwatched")
     import tempfile
@@ -837,7 +886,7 @@ def main():
                check_isolation, check_hotkey, check_recordings, check_posters,
                check_settings, check_browser, check_library, check_subtitles,
                check_actions, check_trash, check_autosubs, check_poster,
-               check_series):
+               check_series, check_broadcast_subs):
         try:
             fn()
         except Exception as e:

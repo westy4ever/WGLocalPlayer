@@ -73,6 +73,9 @@ class PlayerSubs(object):
         # copies it out to an .srt, so sync and style work on it
         for r, a in self._embeddedRows(st):
             rows.append(r); acts.append(a)
+        # [2026-11-19] broadcast subtitles carried in a recording (DVB / teletext)
+        for r, a in self._broadcastRows(st):
+            rows.append(r); acts.append(a)
         for name, key in ((u"SubSource", "subsource"), (u"SubDL", "subdl"),
                           (u"OpenSubtitles", "opensubtitles"), (u"Local files", "browse")):
             rows.append((name, False)); acts.append(("find", key))
@@ -125,6 +128,35 @@ class PlayerSubs(object):
         except Exception as e:
             my_log("built-in subtitles rows: {}".format(e))
             return []
+
+    # ── [2026-11-19] broadcast (DVB bitmap / teletext) subtitles in a recording ──
+    def _broadcastRows(self, st):
+        try:
+            from .novaplay_subtitles import native_subtitle_tracks
+            rows = []
+            for entry, lbl in native_subtitle_tracks(self.session):
+                rows.append(((u"Broadcast: " + lbl, False), ("broadcast", entry)))
+            return rows
+        except Exception as e:
+            my_log("broadcast subtitle rows: {}".format(e))
+            return []
+
+    def _pl_broadcastPick(self, entry):
+        from .novaplay_subtitles import enable_native_subtitle
+        try:
+            from .novaplay_substudio import STUDIO
+            STUDIO.detach()                          # no double rendering
+        except Exception:
+            pass
+        try:
+            update_subtitle_state(path="", _orig_path="", offset_ms=0)
+        except Exception:
+            pass
+        if enable_native_subtitle(self.session, entry):
+            self["status"].setText(u"Broadcast subtitles on")
+        else:
+            self["status"].setText(u"Could not turn on that subtitle")
+        self._pl_showOSD(True)
 
     def _embeddedPick(self, t):
         from .novaplay_embedsubs import Extraction, label
@@ -250,6 +282,8 @@ class PlayerSubs(object):
                     self._onSubtitleAction((u"", "studio_open"))
                 elif act == "embedded":
                     self._embeddedPick(data)
+                elif act == "broadcast":
+                    self._pl_broadcastPick(data)
                 elif act == "embedded_info":
                     self["status"].setText(data)
                     self._pl_showOSD(True)
