@@ -2031,6 +2031,64 @@ def maybe_auto_subtitle(session, title, url="", delay_ms=3500):
     maybe_resume_subtitle(session, title, url)
 
 
+def current_subtitle_path():
+    """Path of the subtitle showing right now, or "" if none."""
+    try:
+        return str(_CURRENT_SUB.get("path") or "")
+    except Exception:
+        return ""
+
+
+def auto_fetch_online(title, video_url="", langs=("ar", "en"),
+                      provider="subsource", api_key=""):
+    """Non-interactive: search one provider, pick the best match in the wanted
+    languages, download it and return (srt_path, lang_code). ("","") on any
+    miss. Runs on a worker thread (it does network I/O); never raises."""
+    want = [str(l).lower() for l in (langs or []) if l]
+    prov = _PROVIDERS.get(provider)
+    if not prov or not str(api_key or "").strip():
+        return "", ""
+    try:
+        ok, _err, results = prov["search"](title, video_url, api_key)
+    except Exception:
+        return "", ""
+    if not ok or not results:
+        return "", ""
+    # filename tokens help rank the right release
+    base = _clean_name(os.path.basename(video_url or "")) or ""
+    terms = [t for t in [title] + base.split(" ") if t]
+    best, best_key = None, (-1, -1)
+    for it in results:
+        code = lang_code(it.get("language", ""))
+        if want and code not in want:
+            continue
+        name = str(it.get("label") or it.get("title") or "")
+        score = _score_name(name, terms)
+        try:
+            dls = int(it.get("downloads") or 0)
+        except Exception:
+            dls = 0
+        # prefer the requested-language order, then token score, then popularity
+        lang_rank = (len(want) - want.index(code)) if (want and code in want) else 0
+        key = (lang_rank * 100000 + score, dls)
+        if key > best_key:
+            best, best_key, best_code = it, key, code
+    if not best:
+        return "", ""
+    try:
+        ok, _err, path = prov["download"](best.get("id", ""),
+                                          best.get("title", ""), api_key)
+    except Exception:
+        return "", ""
+    if not ok or not path or not os.path.exists(path):
+        return "", ""
+    try:
+        path = to_srt(path)
+    except Exception:
+        pass
+    return (path or ""), best_code
+
+
 # =============================================================================
 #  Screens
 # =============================================================================

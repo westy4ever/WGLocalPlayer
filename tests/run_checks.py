@@ -623,6 +623,45 @@ def check_actions():
         ok("sleep timer cancels cleanly")
 
 
+def check_autosubs():
+    print("\n[15] auto subtitles: pick best in-language result + download")
+    ns = imp("player.nova.novaplay_subtitles")
+    results = [
+        {"id": "1", "language": "English", "label": "Some.Movie.2021.WEB", "downloads": 5},
+        {"id": "2", "language": "Arabic", "label": "Some.Movie.2021.1080p.WEB", "downloads": 9},
+        {"id": "3", "language": "French", "label": "Some.Movie.2021", "downloads": 99},
+    ]
+    downloaded = {}
+
+    def _search(title, url, key):
+        return True, "", results
+
+    def _download(sid, title, key):
+        downloaded["id"] = sid
+        return True, "", "/tmp/%s.srt" % sid
+
+    orig = dict(ns._PROVIDERS["subsource"])
+    ns._PROVIDERS["subsource"] = {"name": "SubSource", "search": _search, "download": _download}
+    open("/tmp/2.srt", "w").close()                  # the chosen download must exist
+    try:
+        path, code = ns.auto_fetch_online("Some Movie 2021", "/x/Some.Movie.2021.1080p.mkv",
+                                          langs=("ar", "en"), provider="subsource", api_key="k")
+    finally:
+        ns._PROVIDERS["subsource"] = orig
+    # Arabic preferred over English (ar first in langs), French excluded
+    if downloaded.get("id") != "2" or code != "ar" or not path:
+        fail("auto pick wrong: id=%r code=%r path=%r" % (downloaded.get("id"), code, path))
+    else:
+        ok("picks the Arabic release (requested-language order), skips French")
+
+    # no api key -> no-op
+    p2, _c = ns.auto_fetch_online("X", "", ("ar", "en"), "subsource", "")
+    if p2 != "":
+        fail("auto_fetch_online should no-op without a key")
+    else:
+        ok("no key -> no fetch (safe default)")
+
+
 def check_trash():
     print("\n[14] trash: reversible delete + restore + empty")
     import tempfile
@@ -728,7 +767,7 @@ def main():
     for fn in (check_imports, check_facade, check_plugin, check_logic,
                check_isolation, check_hotkey, check_recordings, check_posters,
                check_settings, check_browser, check_library, check_subtitles,
-               check_actions, check_trash):
+               check_actions, check_trash, check_autosubs):
         try:
             fn()
         except Exception as e:

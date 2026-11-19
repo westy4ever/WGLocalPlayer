@@ -310,6 +310,107 @@ class PlayerSubs(object):
             apply_subtitle(self.session, path)
             self._logSubtitleAttach("picked", path)
 
+    # --- auto subtitles on play (#1) -------------------------------------
+    def _pl_pickSubProvider(self):
+        for p in ("subsource", "subdl", "opensubtitles"):
+            k = str(_cfg(p + "_api_key", "") or "")
+            if k:
+                return p, k
+        return "subsource", ""
+
+    def _pl_autoSubOffer(self):
+        """Right after playback starts, if this title has no subtitle, either
+        offer to search online (ask) or fetch one in the background (auto).
+        Opt-in: the Settings 'Auto subtitles' value drives it."""
+        try:
+            from Components.config import config
+            mode = config.plugins.wglocalplayer.auto_subs.value
+        except Exception:
+            mode = "off"
+        if mode == "off":
+            return
+        try:                                   # a remembered sub is already loading
+            path, _off = recall_subtitle(self._item_url, only_on=True)
+            if path:
+                return
+        except Exception:
+            pass
+        self._auto_sub_mode = mode
+        try:
+            from enigma import eTimer
+            self._auto_sub_timer = eTimer()
+            try:
+                self._auto_sub_timer.callback.append(self._pl_autoSubRun)
+            except Exception:
+                self._auto_sub_timer.timeout.get().append(self._pl_autoSubRun)
+            self._auto_sub_timer.start(4500, True)
+        except Exception:
+            pass
+
+    def _pl_autoSubRun(self):
+        try:
+            from .novaplay_subtitles import current_subtitle_path
+            if current_subtitle_path():            # something is already showing
+                return
+        except Exception:
+            pass
+        url = getattr(self, "_item_url", "")
+        title = getattr(self, "title", "")
+        # 1) a strong local sidecar match -> apply quietly, both modes
+        try:
+            from .novaplay_subtitles import find_best_local_subtitle, AUTO_SUB_MIN_SCORE
+            lpath, score = find_best_local_subtitle(title, url)
+            if lpath and score >= AUTO_SUB_MIN_SCORE:
+                self._onSubtitlePicked(lpath)
+                return
+        except Exception:
+            pass
+        mode = getattr(self, "_auto_sub_mode", "ask")
+        if mode == "ask":
+            try:
+                from Screens.MessageBox import MessageBox
+                self.session.openWithCallback(
+                    self._pl_autoSubAnswer, MessageBox,
+                    "No subtitles for this title.\nSearch online now?",
+                    MessageBox.TYPE_YESNO, timeout=12, default=False)
+            except Exception:
+                pass
+        elif mode == "auto":
+            provider, key = self._pl_pickSubProvider()
+            if not key:
+                return
+            langs = [c.strip() for c in str(_cfg("subtitle_langs", "ar,en")
+                                            or "ar,en").split(",") if c.strip()]
+            import threading
+
+            def _work():
+                try:
+                    from .novaplay_subtitles import auto_fetch_online
+                    p, _code = auto_fetch_online(title, url, langs, provider, key)
+                    if p:
+                        callInMainThread(self._pl_autoSubApply, p)
+                except Exception:
+                    pass
+            threading.Thread(target=_work, daemon=True).start()
+
+    def _pl_autoSubAnswer(self, yes):
+        if not yes:
+            return
+        provider, key = self._pl_pickSubProvider()
+        try:
+            self.session.openWithCallback(self._onSubtitlePicked,
+                                          NovaOnlineSubsScreen, self.title,
+                                          self._item_url, provider, key)
+        except Exception:
+            pass
+
+    def _pl_autoSubApply(self, path):
+        try:
+            if path and os.path.exists(path):
+                self._onSubtitlePicked(path)
+        except Exception:
+            pass
+
     def _logSubtitleAttach(self, how, path):
         """[WGFM 2026-11-05] which renderer has the subtitle (the sync rows
         depend on it) -- into /tmp/wglocalplayer.log"""

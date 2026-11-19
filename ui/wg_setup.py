@@ -77,6 +77,7 @@ class WGLocalPlayerSetup(Screen, ConfigListScreen):
             getConfigListEntry("Browser start folder", wlp.start_dir),
             getConfigListEntry("Browser sort order", wlp.browse_sort),
             getConfigListEntry("Delete uses", wlp.delete_mode),
+            getConfigListEntry("Auto subtitles when none", wlp.auto_subs),
         ]
         ConfigListScreen.__init__(self, entries, session=session)
         self["key_red"] = StaticText("Cancel")
@@ -101,6 +102,7 @@ class WGLocalPlayerSetup(Screen, ConfigListScreen):
             config.plugins.wglocalplayer.start_dir.save()
             config.plugins.wglocalplayer.browse_sort.save()
             config.plugins.wglocalplayer.delete_mode.save()
+            config.plugins.wglocalplayer.auto_subs.save()
             from Components.config import configfile
             configfile.save()
         except Exception:

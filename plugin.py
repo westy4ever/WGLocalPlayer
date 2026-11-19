@@ -38,6 +38,9 @@ def _setup_config():
         ("name", "Name"), ("date", "Date (newest first)"), ("size", "Size (largest first)")])
     wlp.delete_mode = ConfigSelection(default="trash", choices=[
         ("trash", "Move to trash (restorable)"), ("permanent", "Delete permanently")])
+    wlp.auto_subs = ConfigSelection(default="ask", choices=[
+        ("off", "Off"), ("ask", "Ask to search online"),
+        ("auto", "Download automatically")])
     return wlp
 
 
