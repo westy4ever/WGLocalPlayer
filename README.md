@@ -12,7 +12,10 @@ and WG Media Player.
 - **Series**: a folder of episodes plays in order; next/previous file; auto-next.
 - **Audio**: its own player — ID3 tags, embedded cover art / folder art,
   playlist, shuffle, resume.
-- **Media browser**: pick a file or folder and play it.
+- **Media browser**: recordings show their **EPG title** (not the raw filename).
+  YELLOW multi-selects (YELLOW-hold = select all/clear); GREEN plays the
+  selection as a playlist; BLUE deletes it (a recording loses its companion
+  parts too); OK plays one file; RED plays the whole folder.
 - **Settings screen** (MENU in the browser, or the plugin menu): theme, text size,
   animations, skip-intro, auto-next + countdown, subtitle languages, TMDb key,
   start folder.
@@ -47,10 +50,10 @@ all state/cache/log/config are isolated under the plugin's own namespace.
 - **Phase 1.5** (done) — a bound hotkey plays the **currently-selected** recording /
   media file (Movie List, a file browser, or what's playing); otherwise it opens
   the media browser.
-- **Phase 2** (in progress) — recordings as first-class:
-  - done: EPG title in the player (from `.ts.meta`), resume from the box's own
-    position (`.ts.cuts`), and a "Play with WG Player" entry in the Movie List.
-  - next: clean EPG titles in the browser list itself.
+- **Phase 2** (done) — recordings as first-class: EPG title in the player and
+  the browser list, resume from the box's own position (`.ts.cuts`), a "Play
+  with WG Player" entry in the Movie List, and multi-select (play as a playlist
+  / delete) in the browser.
 - **Phase 3** (optional, higher-risk) — DVB-specific parity: cut editor,
   teletext / DVB subtitles, timeshift.
 

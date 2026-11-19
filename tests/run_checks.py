@@ -417,10 +417,53 @@ def check_settings():
         ok("a blank TMDb key clears, so a reused key can take over")
 
 
+def check_browser():
+    print("\n[10] browser: labels + multi-select delete")
+    import tempfile
+    wp = imp("wg_play")
+    br = imp("ui.wg_browser")
+
+    # clean label: a recording shows its EPG title, a plain file its name
+    d = tempfile.mkdtemp()
+    ts = os.path.join(d, "20261116 0720 - Mix - THE EYE.ts"); open(ts, "w").close()
+    with open(ts + ".meta", "w", encoding="utf-8") as f:
+        f.write("1:0:0:0:0:0:0:0:0:0:\nThe Eye\n\n")
+    mp4 = os.path.join(d, "Some Movie.mp4"); open(mp4, "w").close()
+    if br._clean_label(ts) != "The Eye":
+        fail("browser label for a recording: %r" % br._clean_label(ts))
+    elif br._clean_label(mp4) != "Some Movie":
+        fail("browser label for a plain file: %r" % br._clean_label(mp4))
+    else:
+        ok("recordings show the EPG title, plain files their name")
+    if not br._is_media("a.mkv") or br._is_media("a.txt"):
+        fail("_is_media wrong")
+    else:
+        ok("media files recognised, others ignored")
+
+    # delete_with_companions removes the whole recording, leaves the rest
+    for suf in (".ap", ".sc", ".cuts"):
+        open(ts + suf, "w").close()
+    open(os.path.splitext(ts)[0] + ".eit", "w").close()
+    wp.delete_with_companions(ts)
+    left = [p for p in [ts, ts + ".meta", ts + ".ap", ts + ".sc", ts + ".cuts",
+                        os.path.splitext(ts)[0] + ".eit"] if os.path.exists(p)]
+    if left:
+        fail("recording parts not deleted: %r" % [os.path.basename(x) for x in left])
+    elif not os.path.exists(mp4):
+        fail("unrelated file deleted")
+    else:
+        ok("delete removes the recording + its parts, keeps unrelated files")
+    wp.delete_with_companions(mp4)
+    if os.path.exists(mp4):
+        fail("plain-file delete failed")
+    else:
+        ok("a plain file deletes on its own")
+
+
 def main():
     for fn in (check_imports, check_facade, check_plugin, check_logic,
                check_isolation, check_hotkey, check_recordings, check_posters,
-               check_settings):
+               check_settings, check_browser):
         try:
             fn()
         except Exception as e:

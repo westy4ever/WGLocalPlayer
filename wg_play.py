@@ -12,6 +12,24 @@ import os
 from .constants import AUDIO_EXTENSIONS, VIDEO_EXTENSIONS
 
 
+def recording_companions(path):
+    """the sidecar files an Enigma2 recording owns (.ts.meta/.ap/.sc/.cuts and
+    <name>.eit); empty for anything that is not a .ts"""
+    if not path or not path.lower().endswith(".ts"):
+        return []
+    return [path + s for s in (".meta", ".ap", ".sc", ".cuts")] + [os.path.splitext(path)[0] + ".eit"]
+
+
+def delete_with_companions(path):
+    """delete a media file and, for a recording, the parts it owns -- best effort"""
+    for p in [path] + recording_companions(path):
+        try:
+            if os.path.isfile(p):
+                os.remove(p)
+        except Exception:
+            pass
+
+
 def play_media(session, path):
     """Start playback for one media file. Returns True if something was opened."""
     if not path or not os.path.isfile(path):
