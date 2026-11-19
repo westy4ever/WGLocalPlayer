@@ -36,6 +36,8 @@ def _setup_config():
     wlp.next_episode_prompt = ConfigYesNo(default=True)
     wlp.browse_sort = ConfigSelection(default="name", choices=[
         ("name", "Name"), ("date", "Date (newest first)"), ("size", "Size (largest first)")])
+    wlp.delete_mode = ConfigSelection(default="trash", choices=[
+        ("trash", "Move to trash (restorable)"), ("permanent", "Delete permanently")])
     return wlp
 
 

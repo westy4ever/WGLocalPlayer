@@ -623,6 +623,46 @@ def check_actions():
         ok("sleep timer cancels cleanly")
 
 
+def check_trash():
+    print("\n[14] trash: reversible delete + restore + empty")
+    import tempfile
+    tr = imp("wg_trash")
+    d = tempfile.mkdtemp()                           # mkdtemp root is a mountpoint-ish dir
+    # a recording with companions
+    ts = os.path.join(d, "Movie.ts")
+    open(ts, "w").write("x")
+    for ext in (".meta", ".ap", ".sc", ".cuts"):
+        open(ts + ext, "w").close()
+    open(os.path.join(d, "Movie.eit"), "w").close()
+
+    if not tr.move_to_trash(ts):
+        fail("move_to_trash failed")
+        return
+    if os.path.exists(ts) or os.path.exists(ts + ".meta") or os.path.exists(os.path.join(d, "Movie.eit")):
+        fail("trash left originals behind")
+    else:
+        ok("delete moves the .ts and all its companions to trash")
+
+    lst = tr.list_trash(d)
+    if len(lst) != 1 or lst[0]["label"] != "Movie.ts":
+        fail("list_trash wrong: %r" % lst)
+    else:
+        ok("trashed item is listed for restore")
+
+    tr.restore(d, lst[0]["id"])
+    if not os.path.exists(ts) or not os.path.exists(ts + ".cuts") or not os.path.exists(os.path.join(d, "Movie.eit")):
+        fail("restore did not bring every part back")
+    else:
+        ok("restore brings the recording and companions back")
+
+    tr.move_to_trash(ts)
+    n = tr.empty_trash(d)
+    if n != 1 or tr.list_trash(d):
+        fail("empty_trash did not clear: n=%r remaining=%r" % (n, tr.list_trash(d)))
+    else:
+        ok("empty trash clears everything for good")
+
+
 def check_subtitles():
     print("\n[12] subtitles: fetch online subs for a local video")
     import tempfile
@@ -688,7 +728,7 @@ def main():
     for fn in (check_imports, check_facade, check_plugin, check_logic,
                check_isolation, check_hotkey, check_recordings, check_posters,
                check_settings, check_browser, check_library, check_subtitles,
-               check_actions):
+               check_actions, check_trash):
         try:
             fn()
         except Exception as e:

@@ -76,6 +76,7 @@ class WGLocalPlayerSetup(Screen, ConfigListScreen):
             getConfigListEntry("TMDb API key (blank = reuse WG Media Player's)", self.c_tmdb),
             getConfigListEntry("Browser start folder", wlp.start_dir),
             getConfigListEntry("Browser sort order", wlp.browse_sort),
+            getConfigListEntry("Delete uses", wlp.delete_mode),
         ]
         ConfigListScreen.__init__(self, entries, session=session)
         self["key_red"] = StaticText("Cancel")
@@ -98,6 +99,8 @@ class WGLocalPlayerSetup(Screen, ConfigListScreen):
         try:
             config.plugins.wglocalplayer.player_theme_colour.save()
             config.plugins.wglocalplayer.start_dir.save()
+            config.plugins.wglocalplayer.browse_sort.save()
+            config.plugins.wglocalplayer.delete_mode.save()
             from Components.config import configfile
             configfile.save()
         except Exception:

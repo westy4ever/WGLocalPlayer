@@ -348,21 +348,44 @@ class WGLocalPlayerBrowser(Screen):
                 paths = [e["path"]]
         if not paths:
             return
+        trash = self._deleteMode() == "trash"
         if len(paths) > 1:
             msg = "Delete %d selected item(s)?" % len(paths)
         else:
             msg = "Delete this file?\n\n%s" % os.path.basename(paths[0])
-        msg += "\n\nA recording loses its .meta/.ap/.sc/.cuts/.eit parts too. This cannot be undone."
+        if trash:
+            msg += "\n\nIt (and a recording's .meta/.ap/.sc/.cuts/.eit parts) moves to trash — you can restore it from MENU."
+        else:
+            msg += "\n\nA recording loses its .meta/.ap/.sc/.cuts/.eit parts too. This cannot be undone."
         from .themed import MessageBox
         self.session.openWithCallback(
             lambda yes: self._doDelete(paths) if yes else None,
             MessageBox, msg, MessageBox.TYPE_YESNO)
 
+    def _deleteMode(self):
+        try:
+            return config.plugins.wglocalplayer.delete_mode.value
+        except Exception:
+            return "trash"
+
     def _doDelete(self, paths):
-        from ..wg_play import delete_with_companions
-        for p in paths:
-            delete_with_companions(p)
+        failed = []
+        if self._deleteMode() == "trash":
+            from ..wg_trash import move_to_trash
+            for p in paths:
+                if not move_to_trash(p):
+                    failed.append(p)                 # leave it — never silently wipe it
+        else:
+            from ..wg_play import delete_with_companions
+            for p in paths:
+                delete_with_companions(p)
         self._selected.difference_update(paths)
+        if failed:
+            from .themed import MessageBox
+            self.session.open(
+                MessageBox,
+                "Could not move %d file(s) to trash; they were left untouched." % len(failed),
+                MessageBox.TYPE_INFO, timeout=6)
         idx = self["list"].getSelectionIndex() or 0
         if self._mode == "continue":
             self._load_continue()
@@ -414,6 +437,15 @@ class WGLocalPlayerBrowser(Screen):
             rm = 0
         items.append((("Sleep timer (%d min left)" % rm) if rm else "Sleep timer…",
                       "sleep"))
+        # trash (only when there is something to restore here)
+        try:
+            from ..wg_trash import list_trash
+            n_trash = len(list_trash(self._dir)) if self._mode == "dir" else 0
+        except Exception:
+            n_trash = 0
+        if n_trash:
+            items.append(("Restore from trash… (%d)" % n_trash, "restore"))
+            items.append(("Empty trash (%d)" % n_trash, "emptytrash"))
         items.append(("Settings", "settings"))
         self.session.openWithCallback(self._onAction, ChoiceBox,
                                       title="More actions", list=items)
@@ -441,6 +473,10 @@ class WGLocalPlayerBrowser(Screen):
             remove_favorite(self._dir)
         elif a == "sleep":
             self._openSleep()
+        elif a == "restore":
+            self._openRestore()
+        elif a == "emptytrash":
+            self._emptyTrash()
         elif a in ("watched", "unwatched", "info", "subs"):
             e = self._cur()
             if not e or e["type"] != "file":
@@ -498,6 +534,46 @@ class WGLocalPlayerBrowser(Screen):
             from .themed import MessageBox
             self.session.open(MessageBox, "That folder is gone; removed it.",
                               MessageBox.TYPE_INFO, timeout=4)
+
+    # --- trash restore / empty (#9) --------------------------------------
+    def _openRestore(self):
+        from ..wg_trash import list_trash
+        from .themed import ChoiceBox
+        import time as _t
+        items = []
+        for it in list_trash(self._dir):
+            when = _t.strftime("%Y-%m-%d %H:%M", _t.localtime(it.get("ts", 0)))
+            items.append(("%s   (%s)" % (it.get("label", "?"), when), it.get("id")))
+        if not items:
+            return
+        self.session.openWithCallback(self._onRestore, ChoiceBox,
+                                      title="Restore which item?", list=items)
+
+    def _onRestore(self, choice):
+        if not choice:
+            return
+        from ..wg_trash import restore
+        restore(self._dir, choice[1])
+        self._load(self._dir, index=self["list"].getSelectionIndex() or 0,
+                   keep_filter=True)
+
+    def _emptyTrash(self):
+        from ..wg_trash import list_trash
+        from .themed import MessageBox
+        n = len(list_trash(self._dir))
+        if not n:
+            return
+        self.session.openWithCallback(
+            self._onEmptyTrash,
+            MessageBox,
+            "Permanently delete %d item(s) in the trash?\nThis cannot be undone." % n,
+            MessageBox.TYPE_YESNO)
+
+    def _onEmptyTrash(self, yes):
+        if not yes:
+            return
+        from ..wg_trash import empty_trash
+        empty_trash(self._dir)
 
     # --- sleep timer (#5) -------------------------------------------------
     def _openSleep(self):
