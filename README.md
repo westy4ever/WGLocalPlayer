@@ -13,6 +13,9 @@ and WG Media Player.
 - **Audio**: its own player — ID3 tags, embedded cover art / folder art,
   playlist, shuffle, resume.
 - **Media browser**: pick a file or folder and play it.
+- **Settings screen** (MENU in the browser, or the plugin menu): theme, text size,
+  animations, skip-intro, auto-next + countdown, subtitle languages, TMDb key,
+  start folder.
 - **Launch** from the plugin menu, the extensions menu, or bind it to a remote
   button in **Setup → Hotkey**.
 

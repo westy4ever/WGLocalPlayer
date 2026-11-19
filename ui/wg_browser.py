@@ -49,15 +49,16 @@ class WGLocalPlayerBrowser(Screen):
         self["list"] = FileList(start, matchingPattern=_PATTERN,
                                 showDirectories=True, showFiles=True, useServiceRef=False)
         self["path"] = Label(start)
-        self["hint"] = Label("OK open/play     RED play folder     YELLOW delete     EXIT close")
+        self["hint"] = Label("OK open/play   RED play folder   YELLOW delete   MENU settings   EXIT close")
         self["actions"] = ActionMap(
-            ["OkCancelActions", "ColorActions", "DirectionActions"],
+            ["OkCancelActions", "ColorActions", "DirectionActions", "MenuActions"],
             {
                 "ok": self._ok,
                 "cancel": self.close,
                 "red": self._playFolder,
                 "green": self._ok,
                 "yellow": self._delete,
+                "menu": self._settings,
                 "up": self._up,
                 "down": self._down,
                 "left": self._left,
@@ -145,6 +146,10 @@ class WGLocalPlayerBrowser(Screen):
         if tracks:
             from .audio_player import AudioPlaylistPlayer
             self.session.open(AudioPlaylistPlayer, tracks, 0, None)
+
+    def _settings(self):
+        from .wg_setup import WGLocalPlayerSetup
+        self.session.open(WGLocalPlayerSetup)
 
     # --- delete -----------------------------------------------------------
     def _delete(self):

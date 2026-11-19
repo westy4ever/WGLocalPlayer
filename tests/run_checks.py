@@ -68,7 +68,25 @@ _cfg.ConfigSubsection = lambda *a, **k: _Plugins()
 _cfg.ConfigSelection = lambda *a, **k: _CfgNode(k.get("default"))
 _cfg.ConfigYesNo = lambda *a, **k: _CfgNode(k.get("default"))
 _cfg.ConfigText = lambda *a, **k: _CfgNode(k.get("default"))
+_cfg.ConfigInteger = lambda *a, **k: _CfgNode(k.get("default"))
+_cfg.NoSave = lambda c: c
+_cfg.getConfigListEntry = lambda *a: tuple(a)
+_cfg.configfile = _CfgNode()
 sys.modules["Components.config"] = _cfg
+
+# minimal ConfigList / StaticText so the Settings screen imports under the stubs
+if "Components.ConfigList" not in sys.modules:
+    _cl = types.ModuleType("Components.ConfigList")
+
+    class ConfigListScreen(object):
+        def __init__(self, *a, **k):
+            self["config"] = type("L", (), {"list": []})()
+    _cl.ConfigListScreen = ConfigListScreen
+    sys.modules["Components.ConfigList"] = _cl
+if "Components.Sources.StaticText" not in sys.modules:
+    _st = types.ModuleType("Components.Sources.StaticText")
+    _st.StaticText = lambda *a, **k: None
+    sys.modules["Components.Sources.StaticText"] = _st
 
 FAILS = []
 
@@ -98,7 +116,7 @@ def check_imports():
         except Exception as e:
             fail("import player/nova/%s.py: %s" % (mod, e)); continue
     for mod in ("constants", "utils.logging_config", "player", "ui.themed",
-                "ui.audio_player", "ui.wg_browser", "plugin"):
+                "ui.audio_player", "ui.wg_browser", "ui.wg_setup", "plugin"):
         try:
             imp(mod)
         except Exception as e:
@@ -376,9 +394,33 @@ def check_posters():
         ok("Arabic decorators stripped, pure-Arabic kept, movie numbers kept")
 
 
+def check_settings():
+    print("\n[9] settings persist (what the Settings screen saves, the engine reads)")
+    import tempfile
+    ps = imp("player.nova.plugin_state")
+    ps._STATE_FILE = os.path.join(tempfile.mkdtemp(), "state.json")
+    pairs = {"text_size": "large", "anim_mode": "off", "skip_intro_secs": "120",
+             "next_episode_prompt": "false", "next_episode_delay": "15",
+             "subtitle_langs": "en,ar", "tmdb_api_key": "ABC123"}
+    for k, v in pairs.items():
+        ps._set_config(k, v)
+    bad = dict((k, (v, ps._get_config(k))) for k, v in pairs.items() if ps._get_config(k) != v)
+    if bad:
+        fail("settings did not round-trip: %r" % bad)
+    else:
+        ok("all Settings values round-trip through the engine's state")
+    # a blank TMDb key falls back to a reused key (another plugin's)
+    ps._set_config("tmdb_api_key", "")
+    if ps._get_config("tmdb_api_key", "FALLBACK") in ("", "ABC123"):
+        fail("blank TMDb key did not clear for reuse: %r" % ps._get_config("tmdb_api_key", "FALLBACK"))
+    else:
+        ok("a blank TMDb key clears, so a reused key can take over")
+
+
 def main():
     for fn in (check_imports, check_facade, check_plugin, check_logic,
-               check_isolation, check_hotkey, check_recordings, check_posters):
+               check_isolation, check_hotkey, check_recordings, check_posters,
+               check_settings):
         try:
             fn()
         except Exception as e:

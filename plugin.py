@@ -61,6 +61,12 @@ def main(session, **kwargs):
     session.open(WGLocalPlayerBrowser)
 
 
+def open_settings(session, **kwargs):
+    _setup_config()
+    from .ui.wg_setup import WGLocalPlayerSetup
+    session.open(WGLocalPlayerSetup)
+
+
 def play_movie(session, service=None, **kwargs):
     """[Phase 2] 'Play with WG Player' in the box's Movie List: the Movie List
     hands us the selected recording's service reference -- play that file."""
@@ -88,6 +94,11 @@ def Plugins(**kwargs):
         # Extensions menu -- this also makes it assignable in Setup > Hotkey
         PluginDescriptor(name="WG Local Player", description=_DESC,
                          where=PluginDescriptor.WHERE_EXTENSIONSMENU, fnc=main),
+        # Settings in the plugin menu
+        PluginDescriptor(name="WG Local Player — Settings",
+                         description="WG Local Player settings",
+                         where=PluginDescriptor.WHERE_PLUGINMENU,
+                         icon="plugin.png", fnc=open_settings),
     ]
     # Movie List context: "Play with WG Player" on the selected recording.
     # Guarded -- not every image exposes WHERE_MOVIELIST.
