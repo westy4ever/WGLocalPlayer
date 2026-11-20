@@ -119,6 +119,29 @@ def apply(kind, value):
     return False
 
 
+def clear_zoom():
+    """[2026-11-20] Explicitly remove a zoom: write the full-frame (identity)
+    window and apply it. Call this ONLY while a film is playing (the Picture
+    menu) -- never from restore()/exit, where forcing the plane during the
+    shutdown/zap froze the returning TV. Writes directly (not via _write) and
+    drops any saved dst originals, so the exit-restore leaves the plane alone."""
+    try:
+        if not os.path.exists(_VMPEG + "dst_width"):
+            return
+        for name, v in (("dst_left", 0), ("dst_top", 0), ("dst_width", 720), ("dst_height", 576)):
+            try:
+                with open(_VMPEG + name, "w") as f:
+                    f.write("%08x" % v)
+            except Exception:
+                pass
+        _apply_dst()
+        for p in list(_saved):
+            if p.startswith(_VMPEG) and "dst_" in p:
+                _saved.pop(p, None)
+    except Exception:
+        pass
+
+
 def restore(keep_pep=False):
     """Put back everything this module changed (keep_pep: leave brightness /
     contrast / colour as they are)."""

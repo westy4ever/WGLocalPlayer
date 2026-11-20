@@ -446,6 +446,10 @@ class PlayerMenus(object):
         from . import novaplay_picture as NP
         sizes = sizes or self._picSizes()
         label, kind, value = sizes[i]
+        # [2026-11-20] leaving a zoom for any non-zoom size: actively un-zoom
+        # (a blank saved dst won't, so the zoom used to stick)
+        if kind != "zoom" and "zoom" in (_get_config("pic_size", "") or "").lower():
+            NP.clear_zoom()
         if kind is None:
             NP.restore(keep_pep=True)
             _set_config("pic_size", "")
