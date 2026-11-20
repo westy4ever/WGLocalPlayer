@@ -698,6 +698,38 @@ def check_cuts():
         ok("a lone OUT (no end) never skips")
 
 
+def check_manual_subs():
+    print("\n[20] subtitles: search by hand uses the typed text verbatim")
+    ns = imp("player.nova.novaplay_subtitles")
+    got = {}
+
+    def _search(q, url, key):
+        got["q"] = q
+        return True, "", []
+    orig = dict(ns._PROVIDERS["subsource"])
+    ns._PROVIDERS["subsource"] = {"name": "SubSource", "search": _search,
+                                  "download": orig["download"]}
+    orig_cimt = ns.callInMainThread
+    ns.callInMainThread = lambda *a, **k: None       # don't touch widgets
+    try:
+        scr = ns.NovaOnlineSubsScreen.__new__(ns.NovaOnlineSubsScreen)
+        scr.provider = "subsource"; scr.video_url = ""; scr.api_key = "k"
+        scr.search_title = "whatever.the.file.was"
+        scr._manual_query = "Se7en 1995"             # typed by hand
+        scr._searchThread()
+    finally:
+        ns._PROVIDERS["subsource"] = orig
+        ns.callInMainThread = orig_cimt
+    if got.get("q") != "Se7en 1995":
+        fail("manual query was not sent verbatim: %r" % got.get("q"))
+    else:
+        ok("a hand-typed title goes to the provider unchanged (no auto-cleaning)")
+    if not callable(getattr(ns.NovaOnlineSubsScreen, "_manualSearch", None)):
+        fail("_manualSearch missing")
+    else:
+        ok("MENU 'search by hand' handler present")
+
+
 def check_broadcast_subs():
     print("\n[18] broadcast subtitles: list DVB/teletext tracks, skip files")
     ns = imp("player.nova.novaplay_subtitles")
@@ -959,7 +991,7 @@ def main():
     for fn in (check_imports, check_facade, check_plugin, check_logic,
                check_isolation, check_hotkey, check_recordings, check_posters,
                check_settings, check_browser, check_library, check_subtitles,
-               check_actions, check_trash, check_autosubs, check_poster,
+               check_actions, check_trash, check_autosubs, check_poster, check_manual_subs,
                check_series, check_broadcast_subs, check_cuts):
         try:
             fn()

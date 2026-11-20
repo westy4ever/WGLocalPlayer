@@ -2194,11 +2194,13 @@ class NovaOnlineSubsScreen(Screen):
         self.results = []
         self.chosen = None
         self.mode = "search"
+        self._manual_query = None        # [2026-11-20] a title typed by hand
         prov_name = _PROVIDERS[self.provider]["name"]
 
         self["header"] = Label("Searching %s ..." % prov_name)
         self["hint"] = Label(u"OK download  \u00b7  \u25b2\u25bc move  \u00b7  \u25c0\u25b6 page  \u00b7  "
-                             u"RED all  GREEN Arabic  YELLOW English  BLUE languages  \u00b7  EXIT back")
+                             u"RED all  GREEN Arabic  YELLOW English  BLUE languages  \u00b7  "
+                             u"MENU search by hand  \u00b7  EXIT back")
         from .novaplay_cardlist import CardList
         self["list"] = CardList(width=1620, row_h=86)      # [subs-ui] two-line cards
         # [2026-11-04] language filter, remembered: "all" / "ar" / "en"
@@ -2210,7 +2212,8 @@ class NovaOnlineSubsScreen(Screen):
             self._lang = "all"
         if self._lang != "all" and self._lang not in [r[0] for r in SUB_LANGS]:
             self._lang = "all"
-        self["actions"] = ActionMap(["OkCancelActions", "DirectionActions", "ColorActions"], {
+        self["actions"] = ActionMap(["OkCancelActions", "DirectionActions", "ColorActions",
+                                     "MenuActions"], {
             "ok": self._ok,
             "cancel": self._cancel,
             "left": self._pageUp,
@@ -2219,6 +2222,7 @@ class NovaOnlineSubsScreen(Screen):
             "green": lambda: self._setLang("ar"),
             "yellow": lambda: self._setLang("en"),
             "blue": self._pickLang,
+            "menu": self._manualSearch,
         }, -1)
         # [2026-11-04] closed screens must not be touched by a search that
         # finishes later: that crashed Enigma2 (signal) after EXIT
@@ -2307,8 +2311,44 @@ class NovaOnlineSubsScreen(Screen):
                              badge=("BEST", DARK, GOLD) if i == best else None, flag=flag))
         return rows
 
+    def _manualSearch(self):
+        """MENU: type a title by hand and search for it (the auto-detected name
+        is sometimes wrong, so the results are the wrong film)."""
+        if VirtualKeyBoard is None:
+            return
+        self.session.openWithCallback(
+            self._onManualSearch, VirtualKeyBoard,
+            title="Search subtitles for (type the film / show name):",
+            text=str(self._manual_query or self.search_title or ""))
+
+    def _onManualSearch(self, text):
+        text = (text or "").strip()
+        if not text:
+            return
+        self.search_title = text
+        self._manual_query = text            # used verbatim, no auto-cleaning
+        self._all = []
+        self.results = []
+        self.mode = "search"
+        try:
+            self["header"].setText(u"Searching: %s ..." % text)
+            self["list"].setRows([])
+        except Exception:
+            pass
+        threading.Thread(target=self._searchThread, daemon=True).start()
+
     def _searchThread(self):
         title = self.search_title
+        # a hand-typed query is used exactly as entered -- skip the auto cleaning
+        if self._manual_query:
+            prov = _PROVIDERS[self.provider]
+            self._used_title = self._manual_query
+            try:
+                ok, error, results = prov["search"](self._manual_query, self.video_url, self.api_key)
+            except Exception as e:
+                ok, error, results = False, "Search error: %s" % str(e)[:80], []
+            callInMainThread(self._onSearchDone, results or [], ("" if ok else (error or "")))
+            return
         # (1) collapse Latin series markers
         try:
             from .novaplay_subtitles import clean_play_title as _cpt
