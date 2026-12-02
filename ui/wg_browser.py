@@ -645,7 +645,10 @@ class WGLocalPlayerBrowser(Screen):
                               MessageBox.TYPE_INFO, timeout=4)
             return
         changes = res.get("changes") or []
+        inst, latest = (res.get("installed") or "")[:7], res.get("latest") or ""
         body = "An update is available."
+        if latest:
+            body += "  (%s → %s)" % (inst or "unknown", latest)
         if changes:
             body += "\n\nWhat's new:\n" + "\n".join(u"• " + c for c in changes[:8])
         self.session.openWithCallback(
