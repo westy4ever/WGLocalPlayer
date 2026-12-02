@@ -75,8 +75,8 @@ class WGLocalPlayerBrowser(Screen):
     skin = None
 
     def __init__(self, session):
-        from ..player.nova.plugin_gridlist import scale_skin_xml
-        self.skin = scale_skin_xml("""
+        from ..player.nova.plugin_gridlist import scale_skin_xml, grow_skin_xml
+        self.skin = scale_skin_xml(grow_skin_xml("""
         <screen name="WGLocalPlayerBrowser" position="center,center" size="1200,760" title="WG Local Player">
             <widget name="path" position="30,18" size="900,38" font="Regular;26" foregroundColor="#9BB4D0" transparent="1" />
             <widget name="status" position="930,18" size="240,38" font="Regular;26" halign="right" foregroundColor="#F2C230" transparent="1" />
@@ -84,7 +84,7 @@ class WGLocalPlayerBrowser(Screen):
             <eLabel position="30,688" size="1140,2" backgroundColor="#243244" />
             <widget name="hint" position="30,700" size="1140,44" font="Regular;20" foregroundColor="#7E93AD" transparent="1" />
         </screen>
-        """)
+        """, 1760, 1000))
         Screen.__init__(self, session)
         self.setTitle("WG Local Player")
         self._dir = _start_dir()

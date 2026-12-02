@@ -15,7 +15,7 @@ from Components.config import (config, getConfigListEntry, NoSave,
                                ConfigSelection, ConfigText, ConfigInteger)
 
 from ..player.nova.plugin_state import _get_config, _set_config
-from ..player.nova.plugin_gridlist import scale_skin_xml
+from ..player.nova.plugin_gridlist import scale_skin_xml, grow_skin_xml
 
 
 def _b(v, default):
@@ -23,7 +23,7 @@ def _b(v, default):
 
 
 class WGLocalPlayerSetup(Screen, ConfigListScreen):
-    skin = scale_skin_xml("""
+    skin = scale_skin_xml(grow_skin_xml("""
     <screen name="WGLocalPlayerSetup" position="center,center" size="1000,700" title="WG Local Player — Settings">
         <widget name="config" position="30,24" size="940,560" scrollbarMode="showOnDemand" itemHeight="50" font="Regular;30" />
         <eLabel position="30,600" size="940,2" backgroundColor="#243244" />
@@ -31,7 +31,7 @@ class WGLocalPlayerSetup(Screen, ConfigListScreen):
         <widget source="key_green" render="Label" position="220,616" size="180,44" font="Regular;26" foregroundColor="#22C55E" valign="center" />
         <widget name="help" position="410,616" size="560,44" font="Regular;22" foregroundColor="#7E93AD" valign="center" />
     </screen>
-    """)
+    """, 1760, 1000))
 
     def __init__(self, session):
         Screen.__init__(self, session)

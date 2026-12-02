@@ -94,6 +94,51 @@ def scale_skin_xml(xml):
     return re.sub(r'(\w+)=("|\')([^"\']*)\2', _scale_attr, xml)
 
 
+# ─── Window magnifier ───────────────────────────────────────────────────────
+# Grow a whole screen (authored in 1920x1080 design space) to a bigger window
+# before scale_skin_xml maps it to the real TV. Positions/sizes scale per axis
+# so a centred window fills more of the screen; fonts, itemHeight and corner
+# radii scale by the smaller factor so nothing is distorted. uniform=True keeps
+# the window's aspect (used where the layout holds pictures, e.g. a poster
+# grid), so images never stretch.
+_GROW_PAIR_RE = re.compile(r'(position|size)=("|\')(-?\d+)\s*,\s*(-?\d+)\2')
+_GROW_ONE_RE = re.compile(r'(itemHeight|cornerRadius)=("|\')(-?\d+)\2')
+_GROW_FONT_RE = re.compile(r'(font)=("|\')([^"\';]+);(\d+)\2')
+_GROW_SCREEN_RE = re.compile(r'<screen\b[^>]*?\bsize=("|\')(-?\d+)\s*,\s*(-?\d+)\1')
+
+
+def grow_skin_xml(xml, target_w, target_h, uniform=False):
+    m = _GROW_SCREEN_RE.search(xml)
+    if not m:
+        return xml
+    w, h = int(m.group(2)), int(m.group(3))
+    if w <= 0 or h <= 0:
+        return xml
+    fx, fy = target_w / float(w), target_h / float(h)
+    if uniform:
+        fx = fy = min(fx, fy)
+    fm = min(fx, fy)
+
+    def _pair(mm):
+        a, q = mm.group(1), mm.group(2)
+        return "%s=%s%d,%d%s" % (a, q, int(round(int(mm.group(3)) * fx)),
+                                 int(round(int(mm.group(4)) * fy)), q)
+
+    def _one(mm):
+        a, q, v = mm.group(1), mm.group(2), int(mm.group(3))
+        f = fy if a == "itemHeight" else fm
+        return "%s=%s%d%s" % (a, q, int(round(v * f)), q)
+
+    def _font(mm):
+        a, q, fam, n = mm.group(1), mm.group(2), mm.group(3), int(mm.group(4))
+        return "%s=%s%s;%d%s" % (a, q, fam, max(10, int(round(n * fm))), q)
+
+    xml = _GROW_PAIR_RE.sub(_pair, xml)
+    xml = _GROW_ONE_RE.sub(_one, xml)
+    xml = _GROW_FONT_RE.sub(_font, xml)
+    return xml
+
+
 # ─── Icon resolution ────────────────────────────────────────────────────────
 _ICON_ALIASES = {"wecima_sarl": "wecima"}
 

@@ -18,11 +18,11 @@ from enigma import (eListbox, eListboxPythonMultiContent, gFont, eTimer,
 from Components.MultiContent import (MultiContentEntryText,
                                      MultiContentEntryPixmapAlphaBlend)
 
-from ..player.nova.plugin_gridlist import ft, sc, scale_skin_xml
+from ..player.nova.plugin_gridlist import ft, sc, scale_skin_xml, grow_skin_xml
 from ..player.nova.novaplay_cardlist import _pixmap
 
 TEXT, MUTED, GOLD = 0xF0F6FC, 0xA3ADBB, 0xF2C230
-P_W, P_H = 92, 138                        # poster thumb (2:3), pre-scale
+P_W, P_H = 121, 182                       # poster thumb (2:3), pre-scale (grown ~1.3x for the large window)
 
 
 def _poster_file(path):
@@ -48,13 +48,13 @@ def _poster_file(path):
 class PosterList(GUIComponent):
     GUI_WIDGET = eListbox
 
-    def __init__(self, width=1140):
+    def __init__(self, width=1500):
         GUIComponent.__init__(self)
         self.width = int(width)
-        self.row_h = sc(P_H + 22)
+        self.row_h = sc(P_H + 28)
         self.l = eListboxPythonMultiContent()
-        self.l.setFont(0, gFont("Regular", ft(30)))
-        self.l.setFont(1, gFont("Regular", ft(22)))
+        self.l.setFont(0, gFont("Regular", ft(39)))
+        self.l.setFont(1, gFont("Regular", ft(29)))
         self.l.setItemHeight(self.row_h)
         self._rows = []
 
@@ -94,19 +94,19 @@ class WGLocalPlayerPoster(Screen):
     skin = None
 
     def __init__(self, session, directory, files):
-        self.skin = scale_skin_xml("""
+        self.skin = scale_skin_xml(grow_skin_xml("""
         <screen name="WGLocalPlayerPoster" position="center,center" size="1200,760" title="WG Local Player — Poster view">
             <widget name="path" position="30,18" size="1140,38" font="Regular;26" foregroundColor="#9BB4D0" transparent="1" />
             <widget name="list" position="30,70" size="1140,606" scrollbarMode="showOnDemand" />
             <eLabel position="30,688" size="1140,2" backgroundColor="#243244" />
             <widget name="hint" position="30,700" size="1140,44" font="Regular;20" foregroundColor="#7E93AD" transparent="1" />
         </screen>
-        """)
+        """, 1760, 1000, uniform=True))
         Screen.__init__(self, session)
         self.setTitle("WG Local Player — Poster view")
         self._dir = directory
         self._files = list(files or [])
-        self["list"] = PosterList(1140)
+        self["list"] = PosterList(1500)
         self["path"] = Label(directory)
         self["hint"] = Label("OK play   ·   ▲▼ move   ·   EXIT list view")
         self["actions"] = ActionMap(
@@ -146,15 +146,15 @@ class WGLocalPlayerPoster(Screen):
             entry.append(MultiContentEntryText(
                 pos=(sc(4), sc(8)), size=(pw, ph), font=1,
                 flags=RT_VALIGN_CENTER, text="", backcolor=0x1A2230))
-        tx = sc(P_W) + sc(24)
+        tx = sc(P_W) + sc(32)
         entry.append(MultiContentEntryText(
-            pos=(tx, sc(20)), size=(self["list"].width - tx - sc(20), sc(44)),
+            pos=(tx, sc(26)), size=(self["list"].width - tx - sc(26), sc(58)),
             font=0, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER,
             text=self._label(path), color=TEXT))
         tag = self._tag(path)
         if tag:
             entry.append(MultiContentEntryText(
-                pos=(tx, sc(72)), size=(sc(300), sc(34)),
+                pos=(tx, sc(95)), size=(sc(395), sc(45)),
                 font=1, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER,
                 text=tag, color=GOLD))
         return entry

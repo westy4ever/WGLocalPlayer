@@ -26,8 +26,8 @@ class WGQueueScreen(Screen):
     skin = None
 
     def __init__(self, session, order):
-        from ..player.nova.plugin_gridlist import scale_skin_xml
-        self.skin = scale_skin_xml("""
+        from ..player.nova.plugin_gridlist import scale_skin_xml, grow_skin_xml
+        self.skin = scale_skin_xml(grow_skin_xml("""
         <screen name="WGLocalPlayerQueue" position="center,center" size="1100,720" title="Playlist">
             <widget name="title" position="30,18" size="820,40" font="Regular;28" foregroundColor="#F2C230" transparent="1" />
             <widget name="count" position="850,18" size="220,40" font="Regular;26" halign="right" foregroundColor="#9BB4D0" transparent="1" />
@@ -35,7 +35,7 @@ class WGQueueScreen(Screen):
             <eLabel position="30,646" size="1040,2" backgroundColor="#243244" />
             <widget name="hint" position="30,658" size="1040,44" font="Regular;20" foregroundColor="#7E93AD" transparent="1" />
         </screen>
-        """)
+        """, 1760, 1000))
         Screen.__init__(self, session)
         self.setTitle("Playlist")
         self._order = [p for p in (order or []) if p]
