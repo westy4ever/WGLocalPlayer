@@ -132,15 +132,17 @@ class WGLocalPlayerBrowser(Screen):
             pass
 
     def _updatePop(self, res):
+        """Launch notice: offer to install straight away (once per version)."""
         try:
             from .themed import MessageBox
             v = res.get("latest") or ""
-            self.session.open(
-                MessageBox,
-                u"WG Local Player update available%s.\n"
-                u"MENU → More actions → Check for updates"
-                % ((" (" + v + ")") if v else ""),
-                MessageBox.TYPE_INFO, timeout=6)
+            changes = res.get("changes") or []
+            body = u"WG Local Player update available%s." % ((" (" + v + ")") if v else "")
+            if changes:
+                body += u"\n\nWhat's new:\n" + u"\n".join(u"• " + c for c in changes[:6])
+            self.session.openWithCallback(
+                self._updConfirm, MessageBox, body + u"\n\nInstall it now?",
+                MessageBox.TYPE_YESNO, default=True)
         except Exception:
             pass
 
@@ -614,13 +616,26 @@ class WGLocalPlayerBrowser(Screen):
         threading.Thread(target=_work, name="wglp-update-check", daemon=True).start()
 
     def _updResult(self, res):
-        from .themed import MessageBox
+        # Close the "Checking…" box first, then show the result on the NEXT
+        # main-thread tick. Opening a dialog while another is still closing
+        # makes Enigma2 drop the new one -- that is why the install prompt
+        # never appeared. Deferring one tick lets the close settle.
+        self._upd_res = res or {}
         try:
             if getattr(self, "_updBox", None):
                 self._updBox.close()
         except Exception:
             pass
         self._updBox = None
+        try:
+            from ..player.nova.novaplay_thread import callInMainThread
+            callInMainThread(self._updShow)
+        except Exception:
+            self._updShow()
+
+    def _updShow(self):
+        from .themed import MessageBox
+        res = getattr(self, "_upd_res", {}) or {}
         if res.get("error"):
             self.session.open(MessageBox, "Update check failed:\n%s" % res["error"],
                               MessageBox.TYPE_ERROR)
