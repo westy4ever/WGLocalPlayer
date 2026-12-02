@@ -127,6 +127,54 @@ def check(force=False):
     return res
 
 
+_SEEN = "/etc/enigma2/wglocalplayer_update_seen"
+
+
+def _seen():
+    try:
+        with open(_SEEN) as f:
+            return f.read().strip()
+    except Exception:
+        return ""
+
+
+def mark_seen(latest):
+    try:
+        with open(_SEEN, "w") as f:
+            f.write((latest or "").strip())
+    except Exception:
+        pass
+
+
+def notify_on_launch(session, make_pop):
+    """Quiet background check at plugin launch. If an update is available and
+    we have not already popped for this exact build, call make_pop(res) on the
+    UI thread -- so the notice shows once per new version, never on every
+    launch. The check is throttled (check() reuses a result <10 min old) and
+    runs in a worker thread, so it never blocks the UI."""
+    import threading
+
+    def _work():
+        try:
+            res = check(force=False)
+        except Exception:
+            return
+        latest = res.get("latest") or ""
+        if res.get("available") and latest and latest != _seen():
+            def _show():
+                try:
+                    make_pop(res)
+                finally:
+                    mark_seen(latest)
+            try:
+                from .player.nova.novaplay_thread import callInMainThread
+                callInMainThread(_show)
+            except Exception:
+                pass
+
+    threading.Thread(target=_work, name="wglp-update-notify", daemon=True).start()
+
+
 def installed_when():
     """when this build was installed ("" when unknown)"""
     try:

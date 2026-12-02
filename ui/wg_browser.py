@@ -121,6 +121,28 @@ class WGLocalPlayerBrowser(Screen):
 
     def _first(self):
         self._load(self._dir)
+        self._updateLaunchCheck()
+
+    def _updateLaunchCheck(self):
+        """Quiet background check on launch; pop once per new version."""
+        try:
+            from ..plugin_update import notify_on_launch
+            notify_on_launch(self.session, self._updatePop)
+        except Exception:
+            pass
+
+    def _updatePop(self, res):
+        try:
+            from .themed import MessageBox
+            v = res.get("latest") or ""
+            self.session.open(
+                MessageBox,
+                u"WG Local Player update available%s.\n"
+                u"MENU → More actions → Check for updates"
+                % ((" (" + v + ")") if v else ""),
+                MessageBox.TYPE_INFO, timeout=6)
+        except Exception:
+            pass
 
     # --- model ------------------------------------------------------------
     def _sorted_files(self, d, names):
