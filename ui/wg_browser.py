@@ -502,6 +502,17 @@ class WGLocalPlayerBrowser(Screen):
         if n_trash:
             items.append(("Restore from trash… (%d)" % n_trash, "restore"))
             items.append(("Empty trash (%d)" % n_trash, "emptytrash"))
+        # plugin updates (checks the private GitHub repo; blue is Delete here,
+        # so this lives on the MENU)
+        try:
+            from ..plugin_update import can_update, last as _upd_last
+            if can_update():
+                _u = _upd_last()
+                items.append((("Check for updates — update available"
+                               if _u.get("available") else "Check for updates"),
+                              "update"))
+        except Exception:
+            pass
         items.append(("Settings", "settings"))
         self.session.openWithCallback(self._onAction, ChoiceBox,
                                       title="More actions", list=items)
@@ -512,6 +523,8 @@ class WGLocalPlayerBrowser(Screen):
         a = choice[1]
         if a == "queue":
             self._openPlaylist()
+        elif a == "update":
+            self._checkUpdate()
         elif a == "settings":
             self._settings()
         elif a == "filter":
@@ -557,6 +570,56 @@ class WGLocalPlayerBrowser(Screen):
                 self._fileInfo(e["path"])
             elif a == "subs":
                 self._downloadSubs()
+
+    # --- plugin updates ---------------------------------------------------
+    def _checkUpdate(self):
+        """Ask GitHub (in a worker thread) whether a newer build exists."""
+        import threading
+        from .themed import MessageBox
+        from ..plugin_update import check
+        from ..player.nova.novaplay_thread import callInMainThread
+        self._updBox = self.session.open(
+            MessageBox, "Checking GitHub for WG Local Player updates…",
+            MessageBox.TYPE_INFO)
+
+        def _work():
+            try:
+                res = check(force=True)
+            except Exception as e:
+                res = {"error": str(e)[:120]}
+            callInMainThread(self._updResult, res)
+
+        threading.Thread(target=_work, name="wglp-update-check", daemon=True).start()
+
+    def _updResult(self, res):
+        from .themed import MessageBox
+        try:
+            if getattr(self, "_updBox", None):
+                self._updBox.close()
+        except Exception:
+            pass
+        self._updBox = None
+        if res.get("error"):
+            self.session.open(MessageBox, "Update check failed:\n%s" % res["error"],
+                              MessageBox.TYPE_ERROR)
+            return
+        if not res.get("available"):
+            self.session.open(MessageBox, "WG Local Player is up to date.",
+                              MessageBox.TYPE_INFO, timeout=4)
+            return
+        changes = res.get("changes") or []
+        body = "An update is available."
+        if changes:
+            body += "\n\nWhat's new:\n" + "\n".join(u"• " + c for c in changes[:8])
+        self.session.openWithCallback(
+            self._updConfirm, MessageBox, body + "\n\nInstall it now?",
+            MessageBox.TYPE_YESNO, default=True)
+
+    def _updConfirm(self, yes):
+        if not yes:
+            return
+        from ..plugin_update import open_update
+        open_update(self.session)
 
     # --- resume series (#7) ----------------------------------------------
     def _resumeSeries(self):
