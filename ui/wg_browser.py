@@ -91,13 +91,14 @@ class WGLocalPlayerBrowser(Screen):
         self._prev_dir = self._dir
         self._mode = "dir"          # "dir" or "continue"
         self._entries = []
-        self._selected = set()
+        self._selected = set()       # fast membership test
+        self._order = []             # the queue: same paths, in the order marked (cross-folder)
         self._filter = ""           # live name filter (MENU > Search)
         self["list"] = MenuList([])
         self["path"] = Label(self._dir)
         self["status"] = Label("")
         self["hint"] = Label(
-            "OK play/open   ·   YELLOW multi-select (hold = all)   ·   GREEN play selected   ·   "
+            "OK play/open   ·   YELLOW add to playlist (hold = all)   ·   1 playlist   ·   GREEN play playlist   ·   "
             "BLUE delete   ·   RED folder   ·   0 sort   ·   SUBTITLE/2 get subs   ·   MENU more…")
         self["actions"] = ActionMap(
             ["OkCancelActions", "ColorActions", "DirectionActions", "MenuActions",
@@ -114,7 +115,8 @@ class WGLocalPlayerBrowser(Screen):
         # 0 = sort, 2 = download subtitles (a guaranteed binding for images whose
         # SUBTITLE button isn't mapped outside the infobar).
         self["numberactions"] = NumberActionMap(
-            ["NumberActions"], {"0": self._cycleSort, "2": self._downloadSubs}, -1)
+            ["NumberActions"],
+            {"0": self._cycleSort, "1": self._openPlaylist, "2": self._downloadSubs}, -1)
         self.onLayoutFinish.append(self._first)
 
     def _first(self):
@@ -202,7 +204,7 @@ class WGLocalPlayerBrowser(Screen):
         if self._entries:
             self["list"].moveToIndex(max(0, min(index, len(self._entries) - 1)))
         n = len(self._selected)
-        self["status"].setText(("%d selected" % n) if n else "")
+        self["status"].setText(("%d in playlist" % n) if n else "")
 
     def _load(self, d, index=0, keep_filter=False):
         self._mode = "dir"
@@ -287,41 +289,81 @@ class WGLocalPlayerBrowser(Screen):
         return [e["path"] for e in self._entries
                 if e["type"] == "file" and e["path"] in self._selected]
 
-    def _toggle(self):
-        e = self._cur()
-        if not e or e["type"] != "file":
-            return
-        if e["path"] in self._selected:
-            self._selected.discard(e["path"])
-        else:
-            self._selected.add(e["path"])
-        self._rebuild()
-        self["list"].down()
+    # --- the playback queue (cross-folder) --------------------------------
+    def _qadd(self, p):
+        if p not in self._selected:
+            self._selected.add(p)
+            self._order.append(p)
 
-    def _selectAllOrClear(self):
-        files = [e["path"] for e in self._entries if e["type"] == "file"]
-        if files and all(p in self._selected for p in files):
-            self._selected.difference_update(files)
-        else:
-            self._selected.update(files)
-        self._rebuild()
+    def _qremove(self, p):
+        self._selected.discard(p)
+        try:
+            self._order.remove(p)
+        except ValueError:
+            pass
 
-    def _playSelected(self):
-        paths = self._selectedFiles()
-        if not paths:
-            e = self._cur()
-            if e and e["type"] == "file":
-                paths = [e["path"]]
+    def _play_paths(self, paths, start=0):
+        """Play a list of files in order: videos via the playlist player,
+        otherwise audio via the audio player (order is kept, never sorted)."""
+        paths = [p for p in (paths or []) if p]
         if not paths:
             return
         vids = [p for p in paths if os.path.splitext(p)[1].lower() in _VID]
         auds = [p for p in paths if os.path.splitext(p)[1].lower() in _AUD]
         if vids:
             from ..player import play_playlist
-            play_playlist(self.session, vids)
+            play_playlist(self.session, vids, start if 0 <= start < len(vids) else 0)
         elif auds:
             from .audio_player import AudioPlaylistPlayer
             self.session.open(AudioPlaylistPlayer, auds, 0, None)
+
+    def _openPlaylist(self):
+        if not self._order:
+            self["status"].setText("Playlist empty — add files with YELLOW")
+            return
+        from .wg_playlist import WGQueueScreen
+        self.session.openWithCallback(self._onPlaylist, WGQueueScreen, list(self._order))
+
+    def _onPlaylist(self, result):
+        if not result:
+            return
+        action, order = result
+        self._order = [p for p in (order or []) if p]
+        self._selected = set(self._order)
+        self._rebuild()
+        if action == "play":
+            self._play_paths(self._order)
+
+    def _toggle(self):
+        e = self._cur()
+        if not e or e["type"] != "file":
+            return
+        if e["path"] in self._selected:
+            self._qremove(e["path"])
+        else:
+            self._qadd(e["path"])
+        self._rebuild()
+        self["list"].down()
+
+    def _selectAllOrClear(self):
+        files = [e["path"] for e in self._entries if e["type"] == "file"]
+        if files and all(p in self._selected for p in files):
+            for p in files:
+                self._qremove(p)
+        else:
+            for p in files:
+                self._qadd(p)
+        self._rebuild()
+
+    def _playSelected(self):
+        # GREEN now plays the whole gathered playlist (across folders); if the
+        # playlist is empty it falls back to the highlighted file.
+        paths = list(self._order)
+        if not paths:
+            e = self._cur()
+            if e and e["type"] == "file":
+                paths = [e["path"]]
+        self._play_paths(paths)
 
     def _playFolder(self):
         if self._mode != "dir" or not self._dir:
@@ -379,7 +421,8 @@ class WGLocalPlayerBrowser(Screen):
             from ..wg_play import delete_with_companions
             for p in paths:
                 delete_with_companions(p)
-        self._selected.difference_update(paths)
+        for p in paths:
+            self._qremove(p)
         if failed:
             from .themed import MessageBox
             self.session.open(
@@ -403,6 +446,8 @@ class WGLocalPlayerBrowser(Screen):
         e = self._cur()
         is_file = bool(e and e["type"] == "file")
         items = []
+        if self._order:
+            items.append(("Playlist / queue… (%d)" % len(self._order), "queue"))
         if is_file:
             from ..player.nova.plugin_state import is_watched
             if is_watched(e["path"]):
@@ -465,7 +510,9 @@ class WGLocalPlayerBrowser(Screen):
         if not choice:
             return
         a = choice[1]
-        if a == "settings":
+        if a == "queue":
+            self._openPlaylist()
+        elif a == "settings":
             self._settings()
         elif a == "filter":
             self._openFilter()
