@@ -6,13 +6,21 @@
 # The repository is private: GitHub hands the file to the token in
 # /etc/wgplayer_github_token (the one WG Media Player uses).
 REPO="westy4ever/WGLocalPlayer"
+PUBLIC_INSTALL="https://raw.githubusercontent.com/westy4ever/wglocalplayer/main/install.sh"
 T=""
 for F in /etc/wgplayer_github_token /etc/novaplay_github_token; do
     [ -z "$T" ] && [ -s "$F" ] && T=$(tr -d ' \r\n' < "$F")
 done
 if [ -z "$T" ]; then
-    echo "[WGLocalPlayer] ERROR: no GitHub token on the box (/etc/wgplayer_github_token)"
-    exit 1
+    # no token -> public channel: run the public installer
+    S=/tmp/wglp_install.sh; rm -f "$S"
+    if command -v curl >/dev/null 2>&1; then curl -fsSL -o "$S" "$PUBLIC_INSTALL" 2>/dev/null
+    else wget -q -O "$S" "$PUBLIC_INSTALL"; fi
+    if [ ! -s "$S" ] || ! head -n 1 "$S" | grep -q '^#!/bin/sh'; then
+        echo "[WGLocalPlayer] ERROR: could not reach the update server (check the internet)"
+        exit 1
+    fi
+    exec sh "$S" "$@"
 fi
 OUT=/tmp/install_wglp.sh
 rm -f "$OUT"
