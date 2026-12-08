@@ -1,41 +1,35 @@
 #!/bin/sh
-# WG Local Player updater: downloads the latest installer (install_wglp.sh) and runs it.
+# WG Local Player updater. The repo is PUBLIC, so this works for everyone with
+# no GitHub token. A token, when present, only raises GitHub's rate limit.
 #   wglp-update               update and restart Enigma2
 #   wglp-update --no-restart  update only
-#   wglp-update --check       which version is installed / the latest
-# The repository is private: GitHub hands the file to the token in
-# /etc/wgplayer_github_token (the one WG Media Player uses).
-REPO="westy4ever/WGLocalPlayer"
-PUBLIC_INSTALL="https://raw.githubusercontent.com/westy4ever/wglocalplayer/main/install.sh"
+REPO="westy4ever/wglocalplayer"
+BRANCH="main"
+RAW="https://raw.githubusercontent.com/$REPO/$BRANCH/install_wglp.sh"
+API="https://api.github.com/repos/$REPO/contents/install_wglp.sh?ref=$BRANCH"
+
 T=""
 for F in /etc/wgplayer_github_token /etc/novaplay_github_token; do
     [ -z "$T" ] && [ -s "$F" ] && T=$(tr -d ' \r\n' < "$F")
 done
-if [ -z "$T" ]; then
-    # no token -> public channel: run the public installer
-    S=/tmp/wglp_install.sh; rm -f "$S"
-    if command -v curl >/dev/null 2>&1; then curl -fsSL -o "$S" "$PUBLIC_INSTALL" 2>/dev/null
-    else wget -q -O "$S" "$PUBLIC_INSTALL"; fi
-    if [ ! -s "$S" ] || ! head -n 1 "$S" | grep -q '^#!/bin/sh'; then
-        echo "[WGLocalPlayer] ERROR: could not reach the update server (check the internet)"
-        exit 1
-    fi
-    exec sh "$S" "$@"
-fi
+
 OUT=/tmp/install_wglp.sh
 rm -f "$OUT"
-U="https://api.github.com/repos/$REPO/contents/install_wglp.sh?ref=main"
-i=1
-while [ "$i" -le 3 ]; do
+
+# public repo: plain raw download, no token needed
+if command -v curl >/dev/null 2>&1; then curl -fsSL -o "$OUT" "$RAW" 2>/dev/null; else wget -q -O "$OUT" "$RAW"; fi
+
+# fallback: the API with a token (covers a private repo / rate limiting)
+if { [ ! -s "$OUT" ] || ! head -n 1 "$OUT" | grep -q '^#!/bin/sh'; } && [ -n "$T" ]; then
     if command -v curl >/dev/null 2>&1; then
-        curl -fsSL --max-time 120 -H "Authorization: Bearer $T" -H "Accept: application/vnd.github.raw" -o "$OUT" "$U" 2>/dev/null && break
+        curl -fsSL -H "Authorization: Bearer $T" -H "Accept: application/vnd.github.raw" -o "$OUT" "$API"
     else
-        wget -q -T 120 --header="Authorization: Bearer $T" --header="Accept: application/vnd.github.raw" -O "$OUT" "$U" && break
+        wget -q --header="Authorization: Bearer $T" --header="Accept: application/vnd.github.raw" -O "$OUT" "$API"
     fi
-    i=$((i + 1)); [ "$i" -le 3 ] && sleep 3
-done
+fi
+
 if [ ! -s "$OUT" ] || ! head -n 1 "$OUT" | grep -q '^#!/bin/sh'; then
-    echo "[WGLocalPlayer] ERROR: could not download the installer -- check the internet and the token (it must be allowed to read WGLocalPlayer)"
+    echo "[WGLocalPlayer] ERROR: could not download the installer -- check the internet"
     exit 1
 fi
 exec sh "$OUT" "$@"

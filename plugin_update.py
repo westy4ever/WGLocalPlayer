@@ -82,49 +82,8 @@ def last():
         return {}
 
 
-PUBLIC_JSON = "https://raw.githubusercontent.com/westy4ever/wglocalplayer/main/latest.json"
-
-
-def _plugin_version():
-    try:
-        from Plugins.Extensions.WGLocalPlayer import __version__
-        return __version__
-    except Exception:
-        return ""
-
-
-def _vtuple(v):
-    import re
-    return tuple(int(x) for x in re.findall(r"\d+", str(v or "")))
-
-
-def _check_public():
-    """Version check against the public releases repo -- no token, no error."""
-    res = {"ts": int(time.time()), "installed": _plugin_version(), "latest": "",
-           "available": False, "changes": [], "error": "", "channel": "public"}
-    try:
-        cmd = ["curl", "-fsSL", "--max-time", "15", PUBLIC_JSON]
-        try:
-            out = subprocess.check_output(cmd, stderr=subprocess.STDOUT)
-        except OSError:
-            out = subprocess.check_output(["wget", "-q", "-T", "15", "-O", "-", PUBLIC_JSON],
-                                          stderr=subprocess.STDOUT)
-        data = json.loads(out.decode("utf-8", "replace"))
-        res["latest"] = str(data.get("version", ""))
-        notes = data.get("notes") or []
-        if not isinstance(notes, list):
-            notes = [notes]
-        res["changes"] = [str(n)[:110] for n in notes][:15]
-        if res["latest"] and _vtuple(res["latest"]) > _vtuple(res["installed"]):
-            res["available"] = True
-    except Exception:
-        res["error"] = "Could not reach the update server (no internet?)"
-    return res
-
-
 def check(force=False):
-    if not _token():
-        return _check_public()
+    # Public repo: the GitHub API works for everyone without a token.
     res = last()
     if not force and res and time.time() - res.get("ts", 0) < EVERY and res.get("installed") == installed():
         return res

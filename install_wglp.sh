@@ -74,7 +74,7 @@ if [ -z "$SOURCE" ]; then
     get "https://api.github.com/repos/$REPO/commits/$BRANCH" "$WORK/head.json" 2>/dev/null
     SHA=$($PY -c 'import json,sys; print(json.load(open(sys.argv[1])).get("sha",""))' "$WORK/head.json" 2>/dev/null)
     if [ -z "$SHA" ]; then
-        [ -n "$T" ] || fail "no GitHub token on the box (/etc/wgplayer_github_token)"
+        :
         fail "GitHub did not answer: the token may be expired, or not allowed to read WGLocalPlayer"
     fi
     if [ "$CHECK" = 1 ]; then
@@ -85,7 +85,7 @@ if [ -z "$SOURCE" ]; then
     fi
     say "Downloading WG Local Player ${SHA%${SHA#???????}} ..."
     get "https://api.github.com/repos/$REPO/tarball/$SHA" "$WORK/wglp.tar.gz" 2>/dev/null \
-        || fail "the download failed (internet, or the token cannot read WGLocalPlayer)"
+        || fail "the download failed (check the internet)"
     SOURCE="$WORK/wglp.tar.gz"
 else
     say "Downloading: no, using $SOURCE"
